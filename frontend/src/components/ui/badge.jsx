@@ -1,15 +1,16 @@
 import { cva } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-const badgeVariants = cva('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap', {
+// Small text badge, used sparingly (counts, "Today", "Soon"); statuses and
+// categories use dots or coloured text instead of badges.
+const badgeVariants = cva('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap', {
   variants: {
     variant: {
       default: 'bg-primary-soft text-primary-soft-foreground',
-      outline: 'border border-border bg-card text-muted-foreground',
-      muted: 'bg-muted text-muted-foreground',
+      outline: 'border border-hairline-strong bg-card text-ink-muted',
+      muted: 'bg-black/[0.05] text-ink-muted',
       // "Coming soon" marker: amber, so unavailable features read the same everywhere.
-      soon: 'bg-amber-100 text-amber-800 ring-1 ring-inset ring-amber-200',
-      onBrand: 'bg-violet-950/20 text-white ring-1 ring-inset ring-white/30',
+      soon: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
     },
   },
   defaultVariants: { variant: 'default' },

@@ -2,45 +2,37 @@
 @import 'tailwindcss';
 
 /* --------------------------------------------------------------------------
-   Design tokens (shadcn/ui naming).
-   Brand: electric purple + royal blue. Accents: teal, coral, amber.
-   Canvas: neutral white and light gray; colour is reserved for components
-   (buttons, icons, badges, banners, illustrations).
+   Design tokens (Milestone 7A.1, "V3"): a white editorial canvas, ink type,
+   thin hairlines and jade as the only brand accent. Semantic colours (red,
+   amber, orange, blue, green) appear only where they carry meaning: urgency,
+   priority category, event type and application status.
 
-   Contrast (WCAG AA) checked for every text/background pair used:
-   - white on purple #7c3aed 5.7:1, on royal blue #2563eb 5.2:1
-   - foreground on #fafbfc 17:1, muted text #4b5563 7.2:1+, subtle #6b7280 4.6:1+
-     (subtle text is not used on #f3f4f6, where it would drop to 4.4:1)
-   - coral/amber are used as fills; their text shades are #c2410c / #92400e
-   - form-field borders #8c929c are 3.1:1 against white
+   Contrast (WCAG AA) on white: ink 17:1, ink-muted 7.4:1, subtle 4.8:1,
+   jade 5.3:1 (white on jade 5.3:1). Form-field borders #8c929c are 3.1:1.
+   ink-faint (3.3:1) is used only for decoration and 11px+ semibold labels.
    -------------------------------------------------------------------------- */
 :root {
-  --background: #fafbfc; /* main application canvas */
-  --surface: #f8fafc; /* sidebar and inset panels */
+  --background: #ffffff; /* application canvas */
+  --surface: #f8f8f9; /* quiet inset areas (notes, dialog sections) */
   --card: #ffffff;
-  --card-foreground: #111827;
-  --foreground: #111827;
+  --card-foreground: #15181e;
+  --foreground: #15181e;
 
-  --muted: #f3f4f6;
-  --muted-foreground: #4b5563;
-  --subtle-foreground: #6b7280;
+  --muted: #f3f4f5;
+  --muted-foreground: #4a515e;
+  --subtle-foreground: #656b77;
 
-  --border: #e5e7eb;
+  --border: #e3e5e9;
   --input: #8c929c;
 
-  --primary: #7c3aed; /* electric purple */
-  --primary-hover: #6d28d9;
+  --primary: #0e7c66; /* jade */
+  --primary-hover: #0b6754;
   --primary-foreground: #ffffff;
-  --primary-soft: #ede9fe;
-  --primary-soft-foreground: #5b21b6;
-  --royal: #2563eb; /* royal blue */
+  --primary-soft: #e2f3ee;
+  --primary-soft-foreground: #0a5747;
 
-  --accent: #f3f4f6;
-  --accent-foreground: #111827;
-
-  --teal: #14b8a6;
-  --coral: #ff7a59;
-  --amber: #f59e0b;
+  --accent: #f3f4f5;
+  --accent-foreground: #15181e;
 
   --destructive: #dc2626;
   --destructive-soft: #fef2f2;
@@ -51,8 +43,28 @@
   --info-soft: #eff6ff;
   --info-soft-foreground: #1e40af;
 
-  --ring: #8b5cf6;
+  --ring: #0e7c66;
   --radius: 0.625rem;
+
+  /* Milestone 7A.1 identity: white editorial canvas, ink type, jade as the only brand accent.
+     Contrast on white: ink 17:1, ink-muted 7.4:1, ink-faint 3.3:1 (decoration and
+     11px+ semibold labels only), brand #0e7c66 5.3:1 (white on brand 5.3:1),
+     brand-soft-foreground on brand-soft 7.3:1. */
+  --ink: #15181e;
+  --ink-muted: #4a515e;
+  --ink-faint: #868c98;
+  --hairline: #e9ebee;
+  --hairline-strong: #d9dce2;
+  --canvas: #ffffff; /* page canvas */
+  --rail: #f7f7f8; /* sidebar: a barely-there gray beside the white canvas */
+  /* `brand-*` are aliases of `primary-*` (one jade, two readable names). */
+  --brand: var(--primary);
+  --brand-hover: var(--primary-hover);
+  --brand-strong: #08503f;
+  --brand-soft: var(--primary-soft);
+  --brand-soft-foreground: var(--primary-soft-foreground);
+  --brand-tint: #f0f8f5;
+  --signal: var(--brand);
 
   --shadow-color: 220 25% 20%;
 
@@ -61,6 +73,23 @@
 
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* System monospace for figures and dates (no extra font download). */
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-canvas: var(--canvas);
+  --color-rail: var(--rail);
+  --color-signal: var(--signal);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+  --color-brand-tint: var(--brand-tint);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -77,12 +106,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-foreground: var(--primary-soft-foreground);
-  --color-royal: var(--royal);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-teal: var(--teal);
-  --color-coral: var(--coral);
-  --color-amber: var(--amber);
   --color-destructive: var(--destructive);
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-soft-foreground: var(--destructive-soft-foreground);
@@ -110,27 +135,26 @@
   --animate-in: fade-in 160ms ease-out;
   --animate-slide-in: slide-in 200ms ease-out;
   --animate-slide-in-right: slide-in-right 220ms ease-out;
-  --animate-float: float 7s ease-in-out infinite;
-  --animate-float-slow: float 9s ease-in-out infinite;
 }
 
-/* Brand gradients (restrained: purple -> indigo -> royal blue). */
-@utility bg-brand-gradient {
-  background-image: linear-gradient(135deg, #7c3aed 0%, #5b47f0 55%, #2563eb 100%);
+/* The brand mark's fill: one restrained jade gradient, used only on the logo mark. */
+@utility bg-jade-gradient {
+  background-image: linear-gradient(150deg, #13997e 0%, #0e7c66 55%, #0a604f 100%);
 }
 
-@utility bg-brand-gradient-hover {
-  background-image: linear-gradient(135deg, #6d28d9 0%, #4f3ae0 55%, #1d4ed8 100%);
+/* Small uppercase label used above headings and figures. */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
 }
 
-@utility bg-brand-soft {
-  background-image: linear-gradient(135deg, #f3efff 0%, #eef2ff 60%, #eaf2ff 100%);
-}
-
-@utility text-brand-gradient {
-  background-image: linear-gradient(120deg, #7c3aed 0%, #2563eb 100%);
-  background-clip: text;
-  color: transparent;
+/* Figures: tabular, slightly tightened. */
+@utility figure {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 @keyframes fade-in {
@@ -160,16 +184,6 @@
   }
 }
 
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
 @layer base {
   *,
   ::before,
@@ -196,11 +210,11 @@
   }
 
   ::selection {
-    background: #ddd6fe; /* violet-200 (brand accent) */
+    background: #c8e9df; /* light jade */
   }
 }
 
-/* Respect users who ask for less motion: stop floating cards, animations and transitions. */
+/* Respect users who ask for less motion: stop animations and transitions. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

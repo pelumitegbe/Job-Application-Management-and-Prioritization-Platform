@@ -6,18 +6,19 @@ import { INTEREST_LABELS } from '@/constants/applications';
 import Alert from '../common/Alert';
 import Spinner from '../common/Spinner';
 import StatusBadge from './StatusBadge';
+import CompanyMonogram from '../common/CompanyMonogram';
 import { InterestLevelIndicator } from './InterestLevel';
 import { getApplication } from '../../services/applicationService';
 import { ApiError } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/formatters';
 
-const NOT_SET = <span className="text-subtle-foreground">Not set</span>;
+const NOT_SET = <span className="text-ink-faint">Not set</span>;
 
 function DetailRow({ label, children, wide = false }) {
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-[14px] text-foreground">{children}</dd>
+      <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">{label}</dt>
+      <dd className="mt-1 text-[14px] text-ink">{children}</dd>
     </div>
   );
 }
@@ -61,15 +62,12 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
       <SheetContent side="right" closeLabel="Close details" className="bg-card">
         {state === 'ready' && application ? (
           <>
-            <header className="border-b border-border px-6 pb-5 pr-16 pt-6">
+            <header className="border-b border-hairline px-6 pb-5 pr-16 pt-6">
               <div className="flex items-start gap-3.5">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-base font-bold text-violet-700" aria-hidden="true">
-                  {application.company.trim().charAt(0).toUpperCase()}
-                </span>
+                <CompanyMonogram name={application.company} />
                 <div className="min-w-0">
-                  <SheetTitle className="break-words text-lg font-bold leading-snug tracking-tight text-foreground">{application.position}</SheetTitle>
-                  <SheetDescription className="break-words text-[14px] text-muted-foreground">{application.company}</SheetDescription>
-                  <StatusBadge status={application.status} className="mt-2.5" />
+                  <SheetTitle className="break-words text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink">{application.position}</SheetTitle>
+                  <SheetDescription className="break-words text-[14px] text-ink-muted">{application.company}</SheetDescription>
                 </div>
               </div>
               <div className="mt-5 flex flex-wrap gap-2">
@@ -77,7 +75,7 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
                   <Pencil aria-hidden="true" />
                   Edit
                 </Button>
-                <Button variant="outline" size="sm" className="h-9 border-red-200 text-red-700 hover:border-red-300 hover:bg-red-50" onClick={() => onDelete(application)}>
+                <Button variant="outline" size="sm" className="h-9 text-red-700 hover:border-red-300 hover:bg-red-50" onClick={() => onDelete(application)}>
                   <Trash2 aria-hidden="true" />
                   Delete
                 </Button>
@@ -118,11 +116,11 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
                 <DetailRow label="Deadline">{formatDate(application.deadline) || NOT_SET}</DetailRow>
                 <DetailRow label="Follow-up date">{formatDate(application.followUpDate) || NOT_SET}</DetailRow>
                 <DetailRow label="Notes" wide>
-                  {application.notes ? <p className="whitespace-pre-wrap break-words rounded-xl bg-surface px-4 py-3 leading-relaxed">{application.notes}</p> : NOT_SET}
+                  {application.notes ? <p className="whitespace-pre-wrap break-words rounded-md bg-surface px-3.5 py-3 leading-relaxed">{application.notes}</p> : NOT_SET}
                 </DetailRow>
               </dl>
 
-              <dl className="mt-6 grid gap-3 border-t border-border pt-5 text-[13px] text-muted-foreground sm:grid-cols-2">
+              <dl className="mt-6 grid gap-3 border-t border-hairline pt-5 text-[13px] text-ink-muted sm:grid-cols-2">
                 <div>
                   <dt className="inline">Created </dt>
                   <dd className="inline font-medium text-foreground">{formatDateTime(application.createdAt) || '—'}</dd>
@@ -136,8 +134,8 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
           </>
         ) : (
           <>
-            <header className="border-b border-border px-6 pb-5 pr-16 pt-6">
-              <SheetTitle className="text-lg font-bold tracking-tight text-foreground">Application details</SheetTitle>
+            <header className="border-b border-hairline px-6 pb-5 pr-16 pt-6">
+              <SheetTitle className="text-[19px] font-semibold tracking-[-0.02em] text-ink">Application details</SheetTitle>
               <SheetDescription className="sr-only">Details of the selected job application.</SheetDescription>
             </header>
             <div className="px-6 py-6">

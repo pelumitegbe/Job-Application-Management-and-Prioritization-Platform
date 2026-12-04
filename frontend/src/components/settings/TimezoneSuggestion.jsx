@@ -39,17 +39,17 @@ export default function TimezoneSuggestion() {
   return (
     <section
       aria-labelledby="timezone-suggestion-heading"
-      className="mb-6 flex flex-col gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5"
+      className="mb-8 flex flex-col gap-3 border-y border-hairline py-4 sm:flex-row sm:items-center sm:gap-5"
       data-testid="timezone-suggestion"
     >
-      <Globe2 className="hidden size-6 shrink-0 text-blue-700 sm:block" aria-hidden="true" />
+      <Globe2 className="hidden size-5 shrink-0 text-primary sm:block" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <h2 id="timezone-suggestion-heading" className="text-[14px] font-semibold text-foreground">
+        <h2 id="timezone-suggestion-heading" className="text-[14px] font-semibold text-ink">
           Use your time zone for priorities?
         </h2>
-        <p className="mt-0.5 text-[13px] leading-relaxed text-foreground/80">
+        <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-muted">
           Deadlines and follow-ups currently change day at midnight {label(current)}. Your browser is set to{' '}
-          <strong>{label(detected)}</strong>. You can change this any time in <Link to="/settings" className="font-semibold text-blue-800 underline underline-offset-2">Settings</Link>.
+          <strong>{label(detected)}</strong>. You can change this any time in <Link to="/settings" className="font-semibold text-primary underline underline-offset-2">Settings</Link>.
         </p>
         {error && (
           <p role="alert" className="mt-1.5 text-[13px] font-medium text-destructive">

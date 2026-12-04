@@ -54,16 +54,8 @@ function Toast({ toast, onDismiss }) {
   }, [id, duration, onDismiss]);
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-border bg-card p-4 shadow-lg animate-in">
-      <span
-        className={cn(
-          'flex size-8 shrink-0 items-center justify-center rounded-full',
-          variant === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'
-        )}
-        aria-hidden="true"
-      >
-        <Icon className="size-4" />
-      </span>
+    <div className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-hairline bg-card p-4 shadow-[0_12px_32px_-8px_rgb(16_24_40/0.22)] animate-in">
+      <Icon className={cn('mt-0.5 size-[18px] shrink-0', variant === 'error' ? 'text-red-600' : 'text-primary')} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-foreground">{title}</p>
         {description && <p className="mt-0.5 text-[13px] text-muted-foreground">{description}</p>}

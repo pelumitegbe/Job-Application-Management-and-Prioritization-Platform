@@ -5,9 +5,9 @@ import { cn } from '@/lib/utils';
 export function InterestLevelIndicator({ value, className }) {
   if (!Number.isInteger(value)) return null;
   return (
-    <span className={cn('inline-flex items-center gap-1', className)} title={`Interest: ${value} of 5 (${INTEREST_LABELS[value]})`}>
+    <span className={cn('inline-flex items-center gap-[3px]', className)} title={`Interest: ${value} of 5 (${INTEREST_LABELS[value]})`}>
       {INTEREST_LEVELS.map((level) => (
-        <span key={level} className={cn('h-2 w-3.5 rounded-full', level <= value ? 'bg-violet-500' : 'bg-gray-200')} aria-hidden="true" />
+        <span key={level} className={cn('h-1.5 w-3 rounded-full', level <= value ? 'bg-ink/70' : 'bg-hairline-strong')} aria-hidden="true" />
       ))}
       <span className="sr-only">
         Interest {value} of 5 ({INTEREST_LABELS[value]})
@@ -23,8 +23,8 @@ export function InterestLevelIndicator({ value, className }) {
 export function InterestLevelInput({ value, onChange, name = 'interestLevel', error, errorId, disabled }) {
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={error ? errorId : undefined} disabled={disabled}>
-      <legend className="mb-2 text-[13.5px] font-semibold leading-none text-foreground">Interest level</legend>
-      <div className="grid grid-cols-5 gap-1.5 rounded-xl bg-muted p-1">
+      <legend className="mb-2 text-[13px] font-semibold leading-none text-ink">Interest level</legend>
+      <div className="grid grid-cols-5 gap-1 rounded-lg border border-input p-1">
         {INTEREST_LEVELS.map((level) => (
           <label key={level} className="relative cursor-pointer">
             <input
@@ -37,10 +37,10 @@ export function InterestLevelInput({ value, onChange, name = 'interestLevel', er
             />
             <span
               className={cn(
-                'flex h-9 items-center justify-center rounded-lg text-sm font-semibold text-muted-foreground transition-colors',
-                'hover:bg-white/70 hover:text-foreground',
-                'peer-checked:bg-brand-gradient peer-checked:text-white peer-checked:shadow-sm',
-                'peer-focus-visible:ring-3 peer-focus-visible:ring-ring/45'
+                'flex h-8 items-center justify-center rounded-md text-[13.5px] font-semibold text-ink-muted transition-colors',
+                'hover:bg-black/[0.04] hover:text-ink',
+                'peer-checked:bg-primary peer-checked:text-white',
+                'peer-focus-visible:ring-3 peer-focus-visible:ring-ring/35'
               )}
               aria-hidden="true"
             >

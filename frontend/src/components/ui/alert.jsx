@@ -2,12 +2,13 @@ import { cva } from 'class-variance-authority';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const alertVariants = cva('relative flex w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-[13px] leading-5 animate-in', {
+// Inline message: a quiet tinted strip with a coloured left rule (no boxed border).
+const alertVariants = cva('relative flex w-full items-start gap-3 rounded-r-md border-l-2 px-3.5 py-3 text-[13.5px] leading-5 animate-in', {
   variants: {
     variant: {
-      error: 'border-red-200 bg-destructive-soft text-destructive-soft-foreground',
-      success: 'border-emerald-200 bg-success-soft text-success-soft-foreground',
-      info: 'border-blue-200 bg-info-soft text-info-soft-foreground',
+      error: 'border-red-600 bg-red-50/70 text-destructive-soft-foreground',
+      success: 'border-primary bg-primary-soft/50 text-primary-soft-foreground',
+      info: 'border-ink-faint bg-black/[0.03] text-ink',
     },
   },
   defaultVariants: { variant: 'info' },
@@ -25,7 +26,7 @@ export function Alert({ variant = 'info', title, children, onDismiss, className 
     <div role={variant === 'error' ? 'alert' : 'status'} className={cn(alertVariants({ variant }), className)}>
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        {title && <p className="font-medium">{title}</p>}
+        {title && <p className="font-semibold">{title}</p>}
         <div>{children}</div>
       </div>
       {onDismiss && (

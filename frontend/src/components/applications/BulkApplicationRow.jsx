@@ -7,11 +7,12 @@ import { cn } from '@/lib/utils';
 import FormField from '../common/FormField';
 import StatusBadge from './StatusBadge';
 
+// Each row keeps a light frame: it groups ten fields, so the grouping is useful.
 const ROW_STYLES = {
-  draft: 'border-border',
-  submitting: 'border-violet-300 ring-2 ring-violet-100',
-  created: 'border-green-200 bg-green-50/40',
-  failed: 'border-red-200 ring-2 ring-red-50',
+  draft: 'border-hairline',
+  submitting: 'border-primary/50 ring-2 ring-primary/10',
+  created: 'border-primary/30 bg-primary-soft/30',
+  failed: 'border-red-300 ring-2 ring-red-50',
 };
 
 /**
@@ -28,7 +29,7 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
 
   if (status === 'created') {
     return (
-      <li className={cn('rounded-2xl border bg-card p-4 shadow-xs sm:px-5', ROW_STYLES.created)} data-testid={`bulk-row-${number}`}>
+      <li className={cn('rounded-xl border bg-card p-4 sm:px-5', ROW_STYLES.created)} data-testid={`bulk-row-${number}`}>
         <div className="flex flex-wrap items-center gap-3">
           <RowNumber number={number} tone="created" />
           <div className="min-w-0 flex-1">
@@ -36,7 +37,7 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
             <p className="truncate text-[13px] text-muted-foreground">{row.application.company}</p>
           </div>
           <StatusBadge status={row.application.status} />
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-green-800">
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-primary-soft-foreground">
             <CircleCheck className="size-4" aria-hidden="true" />
             Created
           </span>
@@ -46,16 +47,16 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
   }
 
   return (
-    <li className={cn('rounded-2xl border bg-card shadow-xs', ROW_STYLES[status])} data-testid={`bulk-row-${number}`}>
+    <li className={cn('rounded-xl border bg-card', ROW_STYLES[status])} data-testid={`bulk-row-${number}`}>
       <fieldset disabled={locked} className="min-w-0 p-4 sm:p-5" aria-describedby={row.error ? `bulk-row-${row.key}-error` : undefined}>
         <legend className="sr-only">{legend}</legend>
         <div className="mb-4 flex items-center gap-3">
           <RowNumber number={number} tone={status} />
-          <p className="flex-1 text-[14px] font-semibold text-foreground" aria-hidden="true">
+          <p className="flex-1 text-[14.5px] font-semibold tracking-[-0.01em] text-ink" aria-hidden="true">
             {legend}
           </p>
           {status === 'submitting' && (
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-violet-700">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary">
               <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
               Creating…
             </span>
@@ -71,7 +72,7 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
             onClick={() => onRemove(row.key)}
             disabled={locked || !canRemove}
             aria-label={`Remove application ${number}`}
-            className="inline-flex size-9 items-center justify-center rounded-lg text-subtle-foreground outline-none transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:ring-3 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:ring-3 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-40"
           >
             <Trash2 className="size-4" aria-hidden="true" />
           </button>
@@ -140,15 +141,11 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
 }
 
 function RowNumber({ number, tone }) {
-  const styles = {
-    draft: 'bg-violet-50 text-violet-700',
-    submitting: 'bg-violet-100 text-violet-800',
-    created: 'bg-green-100 text-green-800',
-    failed: 'bg-red-100 text-red-800',
-  };
+  // A plain two-digit number; colour only when the row has a state worth noticing.
+  const styles = { draft: 'text-ink-faint', submitting: 'text-primary', created: 'text-primary', failed: 'text-red-700' };
   return (
-    <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg text-[13px] font-bold tabular-nums', styles[tone] || styles.draft)} aria-hidden="true">
-      {number}
+    <span className={cn('w-6 shrink-0 font-mono text-[12.5px] font-semibold tabular-nums', styles[tone] || styles.draft)} aria-hidden="true">
+      {String(number).padStart(2, '0')}
     </span>
   );
 }

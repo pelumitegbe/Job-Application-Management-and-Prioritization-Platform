@@ -81,6 +81,15 @@ describe('validateUpdateApplication', () => {
     assert.deepEqual(value, { set: { status: 'Offer' }, unset: ['deadline', 'notes'] });
   });
 
+  test('Action Center follow-up changes: reschedule sets a calendar date, null clears it (Milestone 6A)', () => {
+    const reschedule = validateUpdateApplication({ followUpDate: '2026-11-30' });
+    assert.deepEqual(reschedule.errors, []);
+    assert.equal(reschedule.value.set.followUpDate.toISOString(), '2026-11-30T00:00:00.000Z');
+    assert.deepEqual(reschedule.value.unset, []);
+    assert.deepEqual(validateUpdateApplication({ followUpDate: null }).value, { set: {}, unset: ['followUpDate'] });
+    assert.deepEqual(Object.keys(validateUpdateApplication({ followUpDate: '2026-02-30' }).fieldErrors), ['followUpDate']);
+  });
+
   test('rejects an empty body and a non-object body', () => {
     assert.match(validateUpdateApplication({}).errors[0], /at least one field/);
     assert.match(validateUpdateApplication(undefined).errors[0], /JSON object/);

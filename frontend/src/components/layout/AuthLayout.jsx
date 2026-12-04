@@ -1,49 +1,68 @@
+import { APP_TAGLINE } from '@/config';
 import Logo from '../common/Logo';
-import AuthShowcase from './AuthShowcase';
+
+const PRINCIPLES = [
+  { title: 'Track every stage', text: 'From saved to offer, with dates, notes and links in one place.' },
+  { title: 'Rank by priority', text: 'Deadlines, follow-ups, stage and interest combine into one explainable score.' },
+  { title: 'Never miss a follow-up', text: 'Overdue and upcoming actions are gathered by day, in your own time zone.' },
+];
 
 /**
- * Shared layout for login and registration. Both pages render through it, so
- * they are visually identical apart from title, subtitle, form and footer.
- *
- * - lg and up: form column (left) + colourful product showcase (right).
- * - below lg: a compact gradient brand header with the form card overlapping it.
+ * Shared layout for login and registration, in the same language as the
+ * workspace: white canvas, ink type, jade accents, thin rules.
+ * - lg and up: the form on the left; an editorial panel on the right with the
+ *   product's promise, its three principles and the scoring formula.
+ * - below lg: logo and a one-line promise above the form.
  */
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
-    <div className="min-h-full bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-4 lg:p-4">
-      <div className="relative flex min-h-full flex-col lg:min-h-0 lg:rounded-3xl">
-        {/* Small screens: gradient brand header */}
-        <header className="relative overflow-hidden bg-brand-gradient px-5 pb-20 pt-6 text-white sm:px-8 lg:hidden">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:radial-gradient(#ffffff_1px,transparent_1px)] [background-size:20px_20px]"
-            aria-hidden="true"
-          />
-          <div className="relative">
-            <Logo inverted />
-            <p className="mt-6 max-w-sm text-lg font-semibold leading-snug">Know which application deserves your attention next.</p>
-          </div>
+    <div className="min-h-full bg-canvas lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex min-h-full flex-col px-5 pb-10 pt-6 sm:px-10 lg:min-h-screen">
+        <header>
+          <Logo ink />
+          <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-ink-muted lg:hidden">Know which application deserves your attention next.</p>
         </header>
 
-        {/* Large screens: logo above the form */}
-        <header className="hidden px-8 pt-6 lg:block">
-          <Logo />
-        </header>
-
-        <main className="relative -mt-14 flex flex-1 items-start justify-center px-4 pb-10 sm:px-8 lg:mt-0 lg:items-center lg:py-10">
-          <div className="w-full max-w-[440px] rounded-3xl border border-border/80 bg-card p-6 shadow-lg sm:p-9">
-            <div className="mb-7">
-              <h1 className="text-[28px] font-bold leading-tight tracking-tight text-foreground sm:text-[32px]">{title}</h1>
-              {subtitle && <p className="mt-2 text-[15px] text-muted-foreground">{subtitle}</p>}
+        <main className="flex flex-1 items-start justify-center pt-8 lg:items-center lg:pt-0">
+          <div className="w-full max-w-[400px]">
+            <div className="mb-8">
+              <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.03em] text-ink sm:text-[34px]">{title}</h1>
+              {subtitle && <p className="mt-2 text-[15px] text-ink-muted">{subtitle}</p>}
             </div>
             {children}
-            {footer && <div className="mt-7 border-t border-border/80 pt-6 text-center text-[13.5px] text-muted-foreground">{footer}</div>}
+            {footer && <div className="mt-8 border-t border-hairline pt-6 text-[13.5px] text-ink-muted">{footer}</div>}
           </div>
         </main>
       </div>
 
-      <aside className="hidden lg:block" aria-label="About the platform">
-        <div className="sticky top-4 h-[calc(100vh-2rem)] min-h-[640px]">
-          <AuthShowcase />
+      <aside className="hidden border-l border-hairline bg-rail lg:block" aria-label="About the platform">
+        <div className="sticky top-0 flex h-screen min-h-[640px] flex-col justify-between px-14 py-12 xl:px-20">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Job application management &amp; prioritization</p>
+
+          <div>
+            <h2 className="max-w-md text-[40px] font-semibold leading-[1.08] tracking-[-0.035em] text-ink xl:text-[46px]">
+              Know which application deserves your attention next.
+            </h2>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-ink-muted">{APP_TAGLINE}</p>
+
+            <ol className="mt-10 max-w-md border-t border-ink">
+              {PRINCIPLES.map(({ title: principle, text }, index) => (
+                <li key={principle} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 border-b border-hairline py-4">
+                  <span className="pt-0.5 font-mono text-[12px] font-medium text-ink-faint" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div>
+                    <p className="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">{principle}</p>
+                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-muted">{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <p className="font-mono text-[12px] text-ink-muted">
+            Priority <span className="text-primary">=</span> 0.40 deadline + 0.25 follow-up + 0.20 stage + 0.15 interest
+          </p>
         </div>
       </aside>
     </div>

@@ -3,8 +3,11 @@
 A web application that helps job seekers track job applications, move them through
 stages, rank them with a weighted priority algorithm, and stay on top of deadlines.
 
-**Current status: Milestone 5C – time-zone-aware scoring and automatic refresh.** The
-backend ranks each user's applications with an explainable weighted score
+**Current status: Milestone 6B – application calendar.** The
+[Calendar](#calendar-calendar) (`/calendar`) shows every application deadline and
+follow-up by month, and the [Action Center](#action-center-actions) (`/actions`)
+gathers overdue follow-ups, things due today, the coming week and missed application
+deadlines. Both can reschedule or clear follow-up dates. The backend ranks each user's applications with an explainable weighted score
 (`GET /api/applications/priorities`; see [Priority scoring](#priority-scoring)), and
 the frontend shows that ranking on a [Priorities page](#priorities-page-priorities)
 and in the dashboard's **Top priorities** card. "Today" now follows each user's
@@ -17,7 +20,7 @@ dashboard statistics.
 - **Frontend (React + Vite):** registration, login, session handling, protected
   routing, and a dashboard shell.
 
-Follow-up reminders and notifications come in a later milestone.
+There are no notifications, email reminders or external calendar sync.
 
 **Quick start:** see [Running the app locally](#running-the-app-locally).
 
@@ -69,8 +72,8 @@ job-application-platform/
 │   │   ├── context/
 │   │   │   ├── AuthContext.jsx # Current user, session status, login/logout, expiry timer
 │   │   │   └── ToastContext.jsx # Success/error toast notifications
-│   │   ├── hooks/              # useAuth, useFormSubmission, useApplications, useApplicationStats, usePriorities, usePriorityAutoRefresh
-│   │   ├── pages/              # Login, Register, Dashboard, Applications, BulkAddApplications, Priorities, Settings, NotFound
+│   │   ├── hooks/              # useAuth, useFormSubmission, useApplications, useApplicationStats, usePriorities, usePriorityAutoRefresh, useActionCenter, useCalendarEvents
+│   │   ├── pages/              # Login, Register, Dashboard, Applications, BulkAddApplications, Priorities, ActionCenter, Calendar, Settings, NotFound
 │   │   ├── services/
 │   │   │   ├── api.js          # Central fetch client (base URL, JSON, Bearer token, errors)
 │   │   │   ├── authService.js  # register / login / me API calls
@@ -78,7 +81,7 @@ job-application-platform/
 │   │   │   └── tokenStorage.js # sessionStorage for the JWT and its expiry
 │   │   ├── lib/                # utils.js (cn helper), tones.js (accent colours), useReturnFocus.js (dialog focus return)
 │   │   ├── styles/global.css   # Tailwind import, design tokens, base styles
-│   │   ├── utils/              # validation.js (auth forms), applicationForm.js (add/edit form), bulkApplications.js, applicationStats.js, priorityInsights.js, timezone.js, formatters.js
+│   │   ├── utils/              # validation.js (auth forms), applicationForm.js (add/edit form), bulkApplications.js, applicationStats.js, priorityInsights.js, actions.js, calendar.js, timezone.js, formatters.js
 │   │   ├── test/               # Vitest + React Testing Library tests
 │   │   ├── config.js           # App name, VITE_API_BASE_URL lookup
 │   │   ├── App.jsx             # Routes
@@ -197,7 +200,7 @@ defined once in `src/lib/tones.js`:
   - Desktop: a form card on the left and the gradient showcase on the right.
   - Below 1024px: a compact gradient header with the form card overlapping it.
 - **Dashboard:**
-  - **Sidebar:** light gray, with colour-coded icon tiles and a "Next up" roadmap
+  - **Sidebar:** light gray, with colour-coded icon tiles and a short "Tip"
     note. The sidebar becomes a slide-over drawer below 1024px.
   - **Main area:**
     - a gradient welcome banner (about 235px tall on desktop) with **Add application**
@@ -205,13 +208,11 @@ defined once in `src/lib/tones.js`:
     - four colour-coded statistic cards with real values;
     - "Recent applications" (or an empty state);
     - the **Top priorities** card (see [Dashboard: Top priorities](#dashboard-top-priorities));
-    - deadline and follow-up empty states;
+    - the **Upcoming actions** card (see [Dashboard: Upcoming actions](#dashboard-upcoming-actions));
     - the account card.
-- **Sidebar links:** **Dashboard**, **Applications** and **Priorities** (a
-  sorted-list icon) are links. Follow-ups is a non-interactive item (`aria-disabled`,
-  an amber "Soon" badge).
-- **Dashboard placeholders:** the upcoming-deadline and follow-up reminder cards are
-  still labelled **Coming soon**.
+- **Sidebar links:** **Dashboard**, **Applications**, **Priorities** (a sorted-list
+  icon), **Action Center** (a to-do list icon), **Calendar** (a calendar icon) and
+  **Settings** are links. There are no disabled "Soon" items left.
 
 **Accessibility:**
 - **Focus:** every control has a visible 3px focus ring, and there's a "Skip to
@@ -268,6 +269,8 @@ URL before building for deployment.
 | `/applications` | Logged-in users | The user's job applications; `?page=N` selects the page |
 | `/applications/bulk` | Logged-in users | Add several applications at once |
 | `/priorities` | Logged-in users | Ranked applications; `?category=`, `?status=`, `?rejected=1` and `?page=N` keep the filters and page |
+| `/actions` | Logged-in users | Action Center: overdue follow-ups, due today, the next 7 days, expired deadlines |
+| `/calendar` | Logged-in users | Monthly calendar of application deadlines and follow-ups |
 | `/settings` | Logged-in users | Time zone preference |
 | anything else | Everyone      | "Page not found" |
 
@@ -645,6 +648,260 @@ Other details:
   header and the breakdown show the date and time zone the scores were computed for.
 - **No reminders or notifications.** Warnings are visible only on these pages; reminders
   are a later milestone.
+
+### Action Center (`/actions`)
+
+The Action Center lists follow-ups and application deadlines that need attention. It
+reads the same data as the Priorities page: the complete ranking from
+`GET /api/applications/priorities`, read 100 at a time with the same 1,000-application
+cap. **It adds no scoring of its own.** Each action's day count comes from the
+backend's factor details:
+- `followUp.daysUntil` and `overdue`;
+- `deadline.daysUntil`, `applies` and `expired`.
+
+The backend computes these for "today" in the user's saved time zone.
+
+**Action classification.** Each application yields at most two actions:
+- a **follow-up action**, if it has a follow-up date and isn't rejected (any status);
+- a **deadline action**, if its status is **Saved** and it has a deadline. This matches
+  the scoring rule that a submission deadline stops mattering once you have applied.
+
+Rejected applications produce no actions.
+
+Each action falls into exactly one bucket:
+
+| Bucket | Follow-up | Application deadline |
+| ------ | --------- | -------------------- |
+| **Overdue follow-ups** | before today | — |
+| **Due today** | today | today |
+| **Upcoming actions** | in 1–7 calendar days | in 1–7 calendar days |
+| **Expired deadlines** | — | before today (a missed deadline, not an active one) |
+| not shown | more than 7 days away | more than 7 days away |
+
+**Summary cards** count actions per bucket. Each action is counted once, in exactly one
+card. A Saved application with both a follow-up and a deadline today is two "due
+today" actions, because there are two things to do.
+
+**Sorting.**
+- **Overdue:** most overdue first.
+- **Due today:** deadlines first (they can't slip), then by priority rank.
+- **Upcoming:** chronological. On the same day, the deadline comes first, then
+  priority rank.
+- **Expired:** most recently missed first.
+
+**Action cards** show:
+- the company and position;
+- the status badge;
+- the action type (**Follow-up** or **Application deadline**, each with its own icon
+  and colour);
+- the date as entered;
+- the days remaining or overdue ("Overdue by 3 days", "Due today",
+  "Deadline today", "Tomorrow", "In 5 days", "Passed 2 days ago");
+- the backend's priority score (number and bar) and category.
+
+Every card has **View** (the existing details sheet, with Edit and Delete) and
+**Edit** (the existing edit form). Follow-up cards also have **Reschedule** and
+**Clear**. Expired deadline cards say the deadline has passed. They offer only View
+and Edit, with no reschedule or "due" wording that implies the deadline can still be
+met.
+
+**Rescheduling a follow-up.**
+1. Press **Reschedule** on a follow-up card.
+2. Pick a date. The dialog suggests today + 3 days, and has quick picks: Tomorrow, In 3
+   days, In 1 week, In 2 weeks. "Today" is the backend's reference date for your saved
+   time zone, not the browser's.
+3. Press **Save follow-up date**.
+
+This sends `PATCH /api/applications/:id` with `{ "followUpDate": "YYYY-MM-DD" }`. The
+page updates right away (the change triggers a reload), and a toast confirms it.
+
+**Clearing a follow-up.** **Clear** opens a confirmation dialog, with focus starting on
+Cancel. Confirming sends `{ "followUpDate": null }`. The existing PATCH contract
+already treats `null` as "remove this optional field" (`$unset`), so **no backend
+change was needed**, and the application itself is kept.
+
+**Failed updates** (network, 5xx or validation errors) are shown inside the dialog,
+which stays open with your input so you can retry. A 404 (deleted elsewhere) closes it
+with a toast and refreshes; a 401 ends the session.
+
+**Time zones.** All buckets use the user's saved IANA time zone, because the backend
+computes the day counts for that zone; the browser's zone is never used. The page
+header shows "Today is Nov 23, 2026 in America/Chicago". Deadlines and follow-ups are
+calendar dates, and `2026-11-30T00:00:00.000Z` is shown as Nov 30 everywhere.
+
+**Refreshing.** The page reuses the refresh-aware priorities hook, so it reloads:
+- after any create, edit, delete, reschedule or clear;
+- after a time zone change;
+- at local midnight, when actions move between buckets;
+- on tab return and reconnect if the date has changed.
+
+Stale responses are ignored, and there is no polling.
+
+**States:**
+- a loading skeleton;
+- an error with **Try again**;
+- 401 back to login;
+- a single "No actions right now" state when nothing qualifies;
+- a short empty message in each section ("No overdue follow-ups", "Nothing is due
+  today", "No expired application deadlines", …).
+
+If an account has more than 1,000 applications, a note says that actions cover only
+the top 1,000 ranked ones.
+
+### Dashboard: Upcoming actions
+
+The two former "Coming soon" cards (Upcoming deadlines, Follow-up reminders) are
+replaced by one **Upcoming actions** card. It lists up to five actions:
+- overdue follow-ups first (most overdue first);
+- then today's actions;
+- then the next 7 days.
+
+Expired deadlines are not included. Each row shows the company and position, the
+action type, the date and an urgency badge. The card has its own loading, empty and
+error-with-retry states and a **View Action Center** link.
+
+Top priorities, the statistics, recent applications and the account card are
+unchanged. The dashboard now makes one more set of requests: the full ranking, for the
+actions.
+
+### Action Center limitations
+
+- **The 1,000-application cap** applies, as on the Priorities page, and a note says
+  so. Server-side action filtering would need a new endpoint.
+- **The 7-day window is fixed.** Actions further out appear in the
+  [Calendar](#calendar-calendar).
+- **Only follow-up dates can be rescheduled or cleared here.** Deadlines are changed
+  through the edit form, because a deadline belongs to the posting, not to you.
+- **Expired deadlines stay listed** until you edit the deadline or change the status
+  (for example, to Applied or Rejected). There is no "dismiss".
+- **No reminders.** Nothing is sent by notification or email; you need to open the app.
+- **One rescheduled follow-up per dialog.** There is no bulk reschedule.
+
+### Calendar (`/calendar`)
+
+A monthly calendar of application deadlines and follow-ups.
+
+**Architecture.** The calendar adds no scoring or "days until" logic of its own:
+- **Data:** it reads the same refresh-aware full ranking as the Priorities page and
+  Action Center (`usePriorities`). That is every application, 100 per request, read
+  one after another, with the 1,000-application cap.
+- **Events:** they come from the Action Center's `buildActions`, so the eligibility
+  rules and the backend's day counts are shared.
+- **New code:** only the month grid arithmetic (`utils/calendar.js`), which works on
+  `YYYY-MM-DD` calendar dates with UTC arithmetic (no daylight saving, so no day can
+  shift).
+- **Agenda:** it reuses the Action Center cards and the Reschedule / Clear dialogs,
+  plus the existing details sheet, edit form and delete dialog.
+- **Requests:** data is loaded once. Changing month makes **no requests**.
+
+**Event eligibility.**
+- **Application deadlines:** Saved applications only. A deadline stops mattering once
+  you have applied.
+- **Follow-ups:** every non-rejected application.
+- **Rejected applications** never appear.
+- An application with both a deadline and a follow-up produces **two events**, on the
+  same day or different days.
+- **Any distance:** events weeks or years away appear in their month. The 7-day
+  window applies to the Action Center only.
+
+**Event appearance.** Each kind has its own colour, its own icon and a text label (in
+the legend, chip tooltips and the screen-reader label of each day):
+
+| Event | Colour | Icon | Extra cue |
+| ----- | ------ | ---- | --------- |
+| Application deadline | Orange | Calendar with clock | — |
+| Follow-up | Blue | Reply bubble | — |
+| Overdue follow-up | Red | Warning triangle | — |
+| Expired deadline | Gray | Crossed-out calendar | Company name struck through; the card says "Passed N days ago" and "This application deadline has passed" |
+
+The Action Center's type badges use the same orange and blue.
+
+**The month grid.**
+- Seven columns, Sunday first, with the month and year label (for example "December
+  2026").
+- Days from the previous and next months are shown muted. Selecting one switches to
+  its month.
+- **Previous month / Next month** move one month, across year boundaries. **Today**
+  returns to the current month and selects today.
+- Month lengths and leap years (February 29, 2028; not 2100) come from the calendar
+  date maths. A month shows 4–6 rows as needed.
+- Today is highlighted (`aria-current="date"`). Today is **the user's saved time
+  zone's date** (the backend's `referenceDate`), not the browser's.
+- The calendar opens on the current month in the saved zone. If you change your time
+  zone, it re-opens on that zone's current month.
+
+**Overflow.** From 640px wide, a day shows up to two event previews and a "+N more"
+line. Selecting the day (including the "+N more" line) lists **every** event for
+that date in the agenda; none is hidden. Each day's accessible name also counts all
+events, for example "Thursday, December 10, 2026: 2 application deadlines, 3
+follow-ups".
+
+**Agenda.** The selected date's events, as cards. Each card shows:
+- the company, position and status;
+- the event type, the date and the days remaining or overdue;
+- the backend's score and category;
+- the backend's explanation (for example "Follow-up is overdue by 2 days.").
+
+The actions are:
+- **Follow-ups:** View, Edit, Reschedule and Clear.
+- **Deadlines:** View and Edit.
+- **Expired deadlines:** View and Edit only, with the "has passed" note.
+
+Rescheduling and clearing work exactly as in the Action Center (`PATCH
+/api/applications/:id` with a date or `null`). The calendar redraws as soon as the
+change is saved.
+
+**Filters.** All events, Application deadlines or Follow-ups. The selected filter is
+highlighted (a radio group), and a line says "Showing follow-ups · December 2026".
+Each option shows its count for the shown month. Filters apply to every event in
+the month: the previews, the "+N more" counts and the agenda. A day that overflowed
+with mixed events can therefore show all of its deadlines once filtered.
+
+**Phones.** The grid stays seven columns at full width, with single-letter weekdays.
+Each day shows its number and up to three coloured markers ("+N" beyond that). The
+agenda sits below the calendar instead of beside it. Long company names are
+truncated in previews and wrap or truncate in cards, and nothing scrolls sideways.
+
+**Keyboard.**
+- The grid has a single Tab stop (the selected day).
+- **Arrow keys** move by day and week, and **Home/End** go to the start or end of the
+  week.
+- **PageUp/PageDown** change month, keeping the day where possible.
+- **Enter/Space** select the day.
+- All other controls are ordinary buttons.
+
+**Time zones and refreshing.** The calendar uses the shared refresh hook, so:
+- at local midnight in the saved zone, today's highlight moves, and a follow-up dated
+  "yesterday" turns into an overdue (red) event;
+- a deadline dated "yesterday" becomes an expired (gray) event;
+- a time zone change, any application change (including reschedule and clear), and
+  returning to a stale tab or reconnecting all reload the data;
+- timers and listeners are removed when you leave the page.
+
+Date-only values are never shifted: `2026-12-15T00:00:00.000Z` is always shown on
+December 15.
+
+**States:**
+- a loading placeholder;
+- an error with **Try again**;
+- 401 back to login;
+- a note when there are no deadlines or follow-ups at all (the calendar still works);
+- "No deadlines or follow-ups on this date" for an empty day;
+- a note when the 1,000-application cap applies.
+
+### Calendar limitations
+
+- **The 1,000-application cap** applies, as on the Priorities page and Action Center,
+  and a note says so.
+- **Month view only.** There are no week or day views, and no drag-and-drop
+  rescheduling.
+- **Weeks start on Sunday.** This isn't configurable or locale-based.
+- **Only follow-ups can be rescheduled from the calendar.** Deadlines are changed
+  through the edit form.
+- **No external calendar sync** (iCal/Google) and no reminders.
+- **The production bundle** is now just over Vite's 500 kB warning threshold (515 kB,
+  152 kB gzipped). It still builds. Splitting pages with `React.lazy` would remove the
+  warning.
 
 ### Time zones and automatic refresh
 
@@ -1836,7 +2093,52 @@ needed: `fetch` is replaced with a mock that answers like the real API.
   - success, which stores the token and expiry and opens the dashboard;
   - invalid credentials;
   - required fields, loading state and network errors.
-- `timezone.test.jsx` (29 tests), with deterministic fake clocks:
+- `calendar.test.jsx` (23 tests):
+  - grid maths: Sunday-first weeks with weekday alignment, outside days, month lengths,
+    leap years (2024, 2028, 2000, 2100), 4- and 6-row months, year boundaries;
+  - event eligibility: Saved-only deadlines, rejected excluded, two events per
+    application, events beyond 7 days;
+  - the route requiring login;
+  - the initial month and today in the saved zone, even when the browser zone differs;
+  - previous, next and Today, across years and to February 29, 2028, with no requests
+    while navigating;
+  - event colours, icons, labels and the legend;
+  - overflow with "+N more", and the agenda listing every event;
+  - filters across the whole month (previews, counts and agenda);
+  - agenda details and per-type actions, the expired-deadline restrictions, and the
+    empty day;
+  - the details sheet;
+  - reschedule and clear updating the grid;
+  - a refresh after application changes;
+  - a time zone change moving "today" and the month;
+  - date-only values with the browser in Los Angeles;
+  - keyboard navigation;
+  - loading, error with retry, the empty note, 401, and the cap notice;
+  - the responsive layout;
+  - at local midnight: today moving, follow-ups turning overdue and deadlines
+    expiring, then nothing after unmount.
+- `actionCenter.test.jsx` (23 tests):
+  - classification into overdue, today, upcoming (1–7 days), expired and later;
+  - Saved-only deadlines, and rejected applications excluded;
+  - an expired deadline never counted as upcoming or overdue;
+  - sorting in every section;
+  - each action counted once;
+  - the dashboard list order and limit;
+  - labels and calendar arithmetic;
+  - the page: summary counts, card fields, type distinction, contextual buttons,
+    expired-deadline wording, and the date in the saved zone;
+  - empty, loading, network-error-with-retry and 401 states;
+  - rescheduling with quick picks and typed dates (the exact PATCH body, and the card
+    moving sections);
+  - clearing with confirmation (Cancel focused, then `null` sent);
+  - failed updates (500, 400 field error, network), with nothing changed or reloaded;
+  - editing from a card refreshes the page;
+  - time zones: the same instant is "Tomorrow" in Chicago and "Due today" in Tokyo;
+  - local midnight moving actions between sections;
+  - date-only values displayed as entered with the browser in Los Angeles;
+  - the dashboard card: five items, order, link, empty state, and error with retry;
+  - the responsive layout and the mobile navigation link.
+- `timezone.test.jsx` (31 tests), with deterministic fake clocks:
   - browser time zone detection and validation;
   - next local midnight, including 23- and 25-hour days and a skipped midnight;
   - the refresh hook:
@@ -1848,6 +2150,8 @@ needed: `fetch` is replaced with a mock that answers like the real API.
     - timer and listener cleanup;
   - in the app:
     - a real midnight refresh on the Priorities page, with no polling afterwards;
+    - a midnight refresh of the dashboard's Top priorities ("due today" becoming "overdue");
+    - no requests after leaving the page (timers and listeners removed);
     - tab-return and reconnect refreshes;
     - refreshes after create, update and delete, with simultaneous triggers
       merged;
@@ -1968,7 +2272,12 @@ These run against a real MongoDB server:
     - `PATCH /api/auth/me` stores only that user's zone, and an invalid zone is
       rejected;
     - the priorities `referenceDate` matches today in Chicago;
-    - the stored application record is byte-for-byte unchanged.
+    - the stored application record is byte-for-byte unchanged;
+  - follow-up rescheduling and clearing (Milestone 6A):
+    - the new date is stored as a calendar date;
+    - `null` removes the field from the document, leaving other fields untouched;
+    - the priority factors report no follow-up;
+    - another user gets 404.
 
 Safeguards:
 - **They're skipped unless `TEST_MONGODB_URI` is set.** They never read `MONGODB_URI`

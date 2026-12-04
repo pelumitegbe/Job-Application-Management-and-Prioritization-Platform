@@ -5,6 +5,7 @@ import AppLayout from '../components/layout/AppLayout';
 import Alert from '../components/common/Alert';
 import Button from '../components/common/Button';
 import EmptyState from '../components/common/EmptyState';
+import PageHeader from '../components/common/PageHeader';
 import Pagination from '../components/applications/Pagination';
 import ApplicationDetailsSheet from '../components/applications/ApplicationDetailsSheet';
 import ApplicationFormDialog from '../components/applications/ApplicationFormDialog';
@@ -45,16 +46,16 @@ function errorMessage(error) {
 
 function LoadingSkeleton() {
   return (
-    <div role="status" className="flex flex-col gap-3">
+    <div role="status" className="border-t border-ink">
       <span className="sr-only">Loading priorities…</span>
       {[0, 1, 2, 3].map((n) => (
-        <div key={n} className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-sm" aria-hidden="true">
-          <span className="size-10 animate-pulse rounded-xl bg-gray-100" />
+        <div key={n} className="flex items-center gap-4 border-b border-hairline py-5" aria-hidden="true">
+          <span className="size-9 animate-pulse rounded-[7px] bg-gray-100" />
           <div className="flex-1 space-y-2">
             <span className="block h-3 w-1/3 animate-pulse rounded bg-gray-100" />
             <span className="block h-3 w-1/4 animate-pulse rounded bg-gray-100" />
           </div>
-          <span className="hidden h-2 w-40 animate-pulse rounded-full bg-gray-100 md:block" />
+          <span className="h-6 w-12 animate-pulse rounded bg-gray-100" />
         </div>
       ))}
     </div>
@@ -144,8 +145,8 @@ export default function Priorities() {
     );
   } else if (data && data.items.length === 0) {
     content = (
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-        <EmptyState illustration="folder" tone="coral" title="No applications to prioritise" className="py-10">
+      <div className="border-y border-hairline">
+        <EmptyState title="No applications to prioritise">
           Add applications from the Applications page. Each one is scored and ranked here automatically.
         </EmptyState>
       </div>
@@ -156,9 +157,9 @@ export default function Priorities() {
         {pageItems.length > 0 ? (
           <PriorityList items={pageItems} onSelect={openBreakdown} busy={isLoading} />
         ) : (
-          <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center" data-testid="priorities-filtered-empty">
-            <p className="font-semibold text-foreground">No applications match these filters</p>
-            <p className="mt-1 text-[13.5px] text-muted-foreground">Try another category or status, or include rejected applications.</p>
+          <div className="border-y border-hairline px-6 py-10 text-center" data-testid="priorities-filtered-empty">
+            <p className="font-semibold text-ink">No applications match these filters</p>
+            <p className="mt-1 text-[13.5px] text-ink-muted">Try another category or status, or include rejected applications.</p>
           </div>
         )}
         <Pagination pagination={pagination} onPageChange={(p) => updateParams({ page: p })} disabled={isLoading} />
@@ -168,24 +169,23 @@ export default function Priorities() {
 
   return (
     <AppLayout title="Priorities">
-      <div className="flex flex-col gap-6">
-        <section aria-labelledby="priorities-heading">
-          <h2 id="priorities-heading" className="text-2xl font-bold tracking-tight text-foreground">
-            Priorities
-          </h2>
-          <p className="mt-1.5 max-w-2xl text-[14px] text-muted-foreground">
-            Your applications ranked by deadline urgency, follow-up urgency, stage and interest. Select one to see how its score is made.
-          </p>
-          {data?.referenceDate && (
-            <p className="mt-2 text-[13px] text-muted-foreground" data-testid="scoring-date">
-              Scored for <span className="font-semibold text-foreground">{formatDate(data.referenceDate)}</span> in{' '}
-              <span className="font-semibold text-foreground">{(data.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
-              <Link to="/settings" className="font-semibold text-violet-700 underline-offset-2 hover:underline">
-                Change time zone
-              </Link>
-            </p>
-          )}
-        </section>
+      <div className="flex flex-col gap-8">
+        <PageHeader
+          id="priorities-heading"
+          title="Priorities"
+          description="Your applications ranked by deadline urgency, follow-up urgency, stage and interest. Select one to see how its score is made."
+          meta={
+            data?.referenceDate && (
+              <p data-testid="scoring-date">
+                Scored for <span className="font-semibold text-ink">{formatDate(data.referenceDate)}</span> in{' '}
+                <span className="font-semibold text-ink">{(data.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
+                <Link to="/settings" className="font-semibold text-primary underline-offset-4 hover:underline">
+                  Change time zone
+                </Link>
+              </p>
+            )
+          }
+        />
 
         {!(error && !authError) && <PrioritySummary summary={summary} isLoading={isLoading && !data} />}
 

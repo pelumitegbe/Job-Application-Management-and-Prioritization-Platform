@@ -27,3 +27,12 @@ export function formatDateTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : DATE_TIME.format(date);
 }
+
+const LOCAL_DATE = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+/** The local calendar date of a real timestamp (createdAt/updatedAt), without the time. */
+export function formatLocalDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : LOCAL_DATE.format(date);
+}

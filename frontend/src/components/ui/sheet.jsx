@@ -30,11 +30,11 @@ function SheetContentInner({ className, children, side = 'left', closeLabel = 'C
   const handleCloseAutoFocus = useReturnFocus(onCloseAutoFocus);
   return (
     <>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-gray-950/30 backdrop-blur-[2px] data-[state=open]:animate-in" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-gray-950/25 data-[state=open]:animate-in" />
       <DialogPrimitive.Content
         onCloseAutoFocus={handleCloseAutoFocus}
         className={cn(
-          'fixed z-50 flex flex-col border-border bg-surface shadow-xl outline-none',
+          'fixed z-50 flex flex-col border-hairline bg-card shadow-[0_24px_48px_-12px_rgb(16_24_40/0.22)] outline-none',
           SIDES[side],
           className
         )}
@@ -42,7 +42,7 @@ function SheetContentInner({ className, children, side = 'left', closeLabel = 'C
       >
         {children}
         <DialogPrimitive.Close
-          className="absolute right-3 top-3.5 inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-gray-100 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45"
+          className="absolute right-3 top-3.5 inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/35"
           aria-label={closeLabel}
         >
           <X className="size-4" aria-hidden="true" />

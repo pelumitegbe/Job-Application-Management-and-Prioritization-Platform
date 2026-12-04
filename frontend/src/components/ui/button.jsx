@@ -1,31 +1,38 @@
 import { cva } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-// shadcn/ui-style button. The default variant uses the purple -> royal-blue
-// brand gradient; white text keeps >= 5.2:1 contrast across the whole gradient.
+// Buttons (Milestone 7A.1 design system):
+//   default  jade, the one primary action on a screen (white text 5.3:1)
+//   outline  white with a hairline border, for secondary actions
+//   secondary/ghost  quiet neutral actions; destructive  red; link  jade text
+const PRIMARY =
+  'bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(8_80_63/0.35),0_0_0_1px_rgb(8_80_63/0.6)] hover:bg-primary-hover active:translate-y-px';
+
 export const buttonVariants = cva(
   [
-    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold',
+    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[13.5px] font-semibold',
     'transition-[color,background-color,border-color,box-shadow,transform] duration-150',
-    'outline-none focus-visible:ring-3 focus-visible:ring-ring/45',
-    'disabled:pointer-events-none disabled:opacity-60',
+    'outline-none focus-visible:ring-3 focus-visible:ring-ring/35',
+    'disabled:pointer-events-none disabled:opacity-55',
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   ],
   {
     variants: {
       variant: {
-        default:
-          'bg-brand-gradient text-primary-foreground shadow-md shadow-violet-600/25 hover:bg-brand-gradient-hover hover:shadow-lg hover:shadow-violet-600/30 active:translate-y-px',
-        outline: 'border border-gray-300 bg-card text-foreground shadow-xs hover:border-gray-400 hover:bg-gray-50',
-        secondary: 'bg-primary-soft text-primary-soft-foreground hover:bg-violet-200/70',
-        ghost: 'font-medium text-muted-foreground hover:bg-gray-100 hover:text-foreground',
-        destructive: 'bg-destructive text-white shadow-xs hover:bg-red-700',
+        default: PRIMARY,
+        outline: 'border border-hairline-strong bg-card text-ink hover:border-ink-faint hover:bg-black/[0.02]',
+        secondary: 'bg-black/[0.045] text-ink hover:bg-black/[0.075]',
+        ghost: 'font-medium text-ink-muted hover:bg-black/[0.045] hover:text-ink',
+        destructive: 'bg-destructive text-white shadow-[0_1px_2px_rgb(153_27_27/0.3)] hover:bg-red-700',
         link: 'h-auto px-0 text-primary underline-offset-4 hover:underline',
+        // Kept as aliases so existing call sites read clearly.
+        brand: PRIMARY,
+        ink: 'bg-ink text-white hover:bg-black active:translate-y-px',
       },
       size: {
         default: 'h-10 px-4',
         sm: 'h-8 rounded-md px-3 text-[13px]',
-        lg: 'h-12 px-5 text-[15px]',
+        lg: 'h-11 px-5 text-[14.5px]',
         icon: 'size-9',
       },
     },

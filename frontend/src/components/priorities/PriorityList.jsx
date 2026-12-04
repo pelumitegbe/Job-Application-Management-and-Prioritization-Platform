@@ -1,70 +1,68 @@
-import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import CompanyMonogram from '../common/CompanyMonogram';
 import StatusBadge from '../applications/StatusBadge';
 import { InterestLevelIndicator } from '../applications/InterestLevel';
-import { CategoryBadge, ScoreMeter, UrgencyBadges } from './PriorityIndicators';
-import { CATEGORY_STYLES, mostRelevantExplanation } from '../../utils/priorityInsights';
+import { CategoryBadge, ScoreMeter, explanationTone } from './PriorityIndicators';
+import { mostRelevantExplanation } from '../../utils/priorityInsights';
 import { formatDate } from '../../utils/formatters';
 
 /**
- * Ranked list in the backend's order. `rank` is the item's position in the
- * full ranking, so it stays correct when filters or paging hide other items.
- * One responsive card layout serves desktop and mobile. The position title is
- * the card's button; its ::after overlay makes the whole card clickable while
- * the card content stays readable (lists, badges) to screen readers.
+ * The full ranking in the backend's order: the dashboard's ranked list, expanded.
+ * `rank` is the item's position in the full ranking, so it stays correct when
+ * filters or paging hide other items. Each row is a flat line under a hairline;
+ * the company name is the row's button (its ::after overlay makes the whole row
+ * clickable) and opens the score breakdown.
  */
 export default function PriorityList({ items, onSelect, busy }) {
   return (
-    <ol className={cn('flex flex-col gap-3', busy && 'opacity-60')} aria-label="Ranked applications" data-testid="priority-list">
+    <ol className={cn('border-t border-ink', busy && 'opacity-60')} aria-label="Ranked applications" data-testid="priority-list">
       {items.map((item) => {
         const { priority } = item;
-        const style = CATEGORY_STYLES[priority.category] || CATEGORY_STYLES['No action'];
         return (
           <li
             key={item.id}
             data-testid="priority-item"
             className={cn(
-              'group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3.5 gap-y-3 rounded-2xl border border-l-4 border-border/80 bg-card p-4 shadow-sm transition-shadow sm:p-5',
-              'hover:shadow-md has-[button:focus-visible]:ring-3 has-[button:focus-visible]:ring-ring/45',
-              'md:grid-cols-[auto_minmax(0,1fr)_13rem_auto]',
-              style.accent
+              'group relative grid grid-cols-[1.75rem_2.25rem_minmax(0,1fr)_auto] items-start gap-x-3 border-b border-hairline py-4 sm:gap-x-4',
+              'md:grid-cols-[2rem_2.25rem_minmax(0,1fr)_8.5rem]',
+              'has-[button:focus-visible]:rounded-sm has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/35'
             )}
           >
-            <span className="flex size-10 items-center justify-center rounded-xl bg-surface text-[15px] font-bold text-foreground ring-1 ring-border tabular-nums" data-testid="priority-rank">
-              <span className="sr-only">Rank </span>#{item.rank}
+            <span className="absolute inset-y-4 -left-3 w-[2px] rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-has-[button:focus-visible]:opacity-100" aria-hidden="true" />
+            <span className="pt-2.5 font-mono text-[12px] font-medium text-ink-faint tabular-nums" data-testid="priority-rank">
+              <span className="sr-only">Rank </span>
+              {item.rank}
             </span>
+            <CompanyMonogram name={item.company} className="mt-0.5" />
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h4 className="min-w-0 text-[15px] font-semibold text-foreground">
-                  <button
-                    type="button"
-                    onClick={() => onSelect(item)}
-                    aria-label={`${item.position} at ${item.company}: view priority breakdown`}
-                    className="text-left outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']"
-                  >
-                    {item.position}
-                  </button>
-                </h4>
-                <CategoryBadge category={priority.category} />
-              </div>
-              <p className="mt-0.5 truncate text-[13.5px] text-muted-foreground">{item.company}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-muted-foreground">
-                <StatusBadge status={item.status} />
+              <h4 className="min-w-0 text-[15px] font-semibold tracking-[-0.015em] text-ink">
+                <button
+                  type="button"
+                  onClick={() => onSelect(item)}
+                  aria-label={`${item.position} at ${item.company}: view priority breakdown`}
+                  className="text-left outline-none transition-colors group-hover:text-primary after:absolute after:inset-0 after:content-['']"
+                >
+                  {item.company}
+                </button>
+              </h4>
+              <p className="truncate text-[13.5px] text-ink-muted">{item.position}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px] text-ink-muted">
+                <StatusBadge status={item.status} className="text-[12.5px]" />
                 <InterestLevelIndicator value={item.interestLevel} />
                 <span>
-                  Next action: <span className="font-medium text-foreground">{priority.nextActionDate ? formatDate(priority.nextActionDate) : 'None'}</span>
+                  Next action <span className="font-mono text-ink">{priority.nextActionDate ? formatDate(priority.nextActionDate) : 'None'}</span>
                 </span>
               </div>
-              <UrgencyBadges application={item} className="mt-2.5" />
-              <p className="mt-2 text-[13px] leading-relaxed text-foreground/80" data-testid="priority-explanation">
+              <p className={cn('mt-1.5 text-[13px] leading-relaxed', explanationTone(item))} data-testid="priority-explanation">
                 {mostRelevantExplanation(item)}
               </p>
             </div>
 
-            <ScoreMeter score={priority.score} category={priority.category} className="col-span-3 col-start-1 md:col-span-1 md:col-start-auto md:pt-2" />
-
-            <ChevronRight className="col-start-3 row-start-1 mt-2.5 size-5 text-subtle-foreground transition-transform group-hover:translate-x-0.5 md:col-start-4" aria-hidden="true" />
+            <div className="flex flex-col items-end gap-1.5 pt-0.5 text-right">
+              <ScoreMeter score={priority.score} category={priority.category} className="w-[4.5rem] md:w-24 [&>span:first-child]:text-right" />
+              <CategoryBadge category={priority.category} />
+            </div>
           </li>
         );
       })}

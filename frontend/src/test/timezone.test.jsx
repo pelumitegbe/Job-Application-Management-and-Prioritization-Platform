@@ -294,17 +294,19 @@ describe('automatic refresh in the app', () => {
     renderApp('/dashboard');
     await flush();
     const card = screen.getByRole('region', { name: 'Top priorities' });
-    expect(within(card).getByTestId('top-priorities-date')).toHaveTextContent('Scored for Nov 23, 2026 (Asia/Dhaka)');
-    expect(card).toHaveTextContent('Follow-up due today');
+    expect(screen.getByTestId('dashboard-date')).toHaveTextContent('Monday, November 23, 2026 · Asia/Dhaka');
+    expect(card).toHaveTextContent('Follow-up is due today.');
 
     await flush(10_000 + MIDNIGHT_GRACE_MS);
-    expect(backend.calls).toEqual(['priorities 2026-11-23 Asia/Dhaka limit=3', 'priorities 2026-11-24 Asia/Dhaka limit=3']);
-    expect(within(card).getByTestId('top-priorities-date')).toHaveTextContent('Scored for Nov 24, 2026 (Asia/Dhaka)');
-    expect(within(card).getByTestId('urgency-follow-up-overdue')).toHaveTextContent('Follow-up overdue by 1 day');
-    expect(card).toHaveTextContent('Follow-up is overdue by 1 day.');
+    const topCalls = () => backend.calls.filter((c) => c.endsWith('limit=5'));
+    expect(topCalls()).toEqual(['priorities 2026-11-23 Asia/Dhaka limit=5', 'priorities 2026-11-24 Asia/Dhaka limit=5']);
+    expect(screen.getByTestId('dashboard-date')).toHaveTextContent('Tuesday, November 24, 2026 · Asia/Dhaka');
+    expect(within(card).getByTestId('top-priority-explanation')).toHaveTextContent('Follow-up is overdue by 1 day.');
+    expect(within(card).getByTestId('top-priority-explanation')).toHaveClass('text-red-700');
 
     await flush(6 * HOUR);
-    expect(backend.calls).toHaveLength(2); // no loop, no polling
+    expect(topCalls()).toHaveLength(2); // no loop, no polling
+    expect(backend.calls).toHaveLength(4); // plus the Upcoming actions ranking: once before and once after midnight
   });
 
   test('leaving the page stops its midnight timer and listeners (no requests after unmount)', async () => {
@@ -532,16 +534,17 @@ describe('time zone preference', () => {
 
     const banner = await screen.findByTestId('timezone-suggestion');
     expect(banner).toHaveTextContent('Your browser is set to America/Chicago');
-    await waitFor(() => expect(backend.calls).toEqual(['priorities 2026-11-23 UTC limit=3'.replace('2026-11-23', calendarDateInTimeZone(new Date(), 'UTC'))]));
+    const topCalls = () => backend.calls.filter((c) => c.endsWith('limit=5'));
+    await waitFor(() => expect(topCalls()).toEqual([`priorities ${calendarDateInTimeZone(new Date(), 'UTC')} UTC limit=5`]));
     expect(backend.patches).toEqual([]);
 
     await user.click(within(banner).getByRole('button', { name: 'Use America/Chicago' }));
     await waitFor(() => expect(backend.patches).toEqual([{ timezone: 'America/Chicago' }]));
     await waitFor(() => expect(screen.queryByTestId('timezone-suggestion')).not.toBeInTheDocument());
     // The dashboard's Top priorities are recalculated with the new time zone.
-    await waitFor(() => expect(backend.calls.at(-1)).toMatch(/America\/Chicago limit=3$/));
-    expect(backend.calls).toHaveLength(2);
-    expect(await screen.findByTestId('top-priorities-date')).toHaveTextContent('(America/Chicago)');
+    await waitFor(() => expect(topCalls().at(-1)).toMatch(/America\/Chicago limit=5$/));
+    expect(topCalls()).toHaveLength(2);
+    await waitFor(() => expect(screen.getByTestId('dashboard-date')).toHaveTextContent('America/Chicago'));
   });
 
   test('"Keep UTC" saves UTC as a deliberate choice, so the suggestion does not return', async () => {
@@ -618,6 +621,6 @@ describe('date-only values display as entered, west and east of UTC', () => {
     unmount();
 
     renderApp('/priorities');
-    expect(await screen.findByText(/Next action:/)).toHaveTextContent('Next action: Nov 30, 2026');
+    expect(await screen.findByText(/Next action/)).toHaveTextContent('Next action Nov 30, 2026');
   });
 });

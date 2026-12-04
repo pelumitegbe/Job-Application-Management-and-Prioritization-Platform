@@ -1,15 +1,11 @@
 import { APP_NAME } from '@/config';
 import { cn } from '@/lib/utils';
 
-/** Brand mark: three rising "priority" bars with a check, on the brand gradient. */
-export function BrandMark({ className, inverted = false }) {
+/** Brand mark: three rising "priority" bars with a check, on jade. */
+export function BrandMark({ className }) {
   return (
     <span
-      className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] shadow-sm',
-        inverted ? 'bg-white text-violet-700' : 'bg-brand-gradient text-white shadow-violet-600/30',
-        className
-      )}
+      className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-jade-gradient text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_1px_2px_rgb(8_80_63/0.35)]', className)}
       aria-hidden="true"
     >
       <svg viewBox="0 0 24 24" className="size-[18px]" fill="none">
@@ -22,12 +18,26 @@ export function BrandMark({ className, inverted = false }) {
   );
 }
 
-/** Product mark + wordmark. `showName={false}` keeps the name for screen readers only. */
-export default function Logo({ showName = true, inverted = false, className }) {
+/**
+ * Product lockup: the jade mark beside "Job Application" over a spaced jade
+ * "PLATFORM". `showName={false}` keeps the name for screen readers only.
+ * (`ink` is accepted for existing call sites; there is one lockup.)
+ */
+// eslint-disable-next-line no-unused-vars
+export default function Logo({ showName = true, ink, className }) {
+  const words = APP_NAME.split(' ');
+  const lead = words.slice(0, -1).join(' ');
+  const last = words.at(-1);
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <BrandMark inverted={inverted} />
-      <span className={cn('text-[15px] font-bold tracking-tight', inverted ? 'text-white' : 'text-foreground', !showName && 'sr-only')}>{APP_NAME}</span>
+      <BrandMark />
+      <span className={cn('flex flex-col leading-none', !showName && 'sr-only')}>
+        <span className="whitespace-nowrap text-[14px] font-semibold tracking-[-0.015em] text-ink">{lead}</span>
+        <span className="mt-[3px] text-[9.5px] font-bold uppercase tracking-[0.24em] text-primary">
+          <span className="sr-only"> </span>
+          {last}
+        </span>
+      </span>
     </span>
   );
 }

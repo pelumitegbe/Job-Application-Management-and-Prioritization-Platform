@@ -67,7 +67,7 @@ function ConfirmContent({ application, submitting, error, onCancel, onConfirm })
 
   return (
     <>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-gray-950/40 backdrop-blur-[2px] data-[state=open]:animate-in" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-gray-950/30 data-[state=open]:animate-in" />
       <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
         <DialogPrimitive.Content
           role="alertdialog"
@@ -77,17 +77,14 @@ function ConfirmContent({ application, submitting, error, onCancel, onConfirm })
           }}
           onCloseAutoFocus={handleCloseAutoFocus}
           onInteractOutside={(event) => submitting && event.preventDefault()}
-          className="pointer-events-auto w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-xl outline-none data-[state=open]:animate-in"
+          className="pointer-events-auto w-full max-w-md rounded-xl border border-hairline bg-card p-6 shadow-[0_24px_48px_-12px_rgb(16_24_40/0.25)] outline-none data-[state=open]:animate-in"
         >
-          <div className="flex items-start gap-4">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700" aria-hidden="true">
-              <Trash2 className="size-5" />
-            </span>
+          <div>
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-lg font-bold tracking-tight text-foreground">Delete this application?</DialogPrimitive.Title>
-              <DialogPrimitive.Description className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">
-                <span className="font-semibold text-foreground">{application?.position}</span> at{' '}
-                <span className="font-semibold text-foreground">{application?.company}</span> will be permanently deleted. This can't be undone.
+              <DialogPrimitive.Title className="text-[18px] font-semibold tracking-[-0.02em] text-ink">Delete this application?</DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-2 text-[14px] leading-relaxed text-ink-muted">
+                <span className="font-semibold text-ink">{application?.position}</span> at{' '}
+                <span className="font-semibold text-ink">{application?.company}</span> will be permanently deleted. This can't be undone.
               </DialogPrimitive.Description>
             </div>
           </div>

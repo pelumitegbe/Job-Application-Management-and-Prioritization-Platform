@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, LocateFixed, Save } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { LocateFixed, Save } from 'lucide-react';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import Alert from '../common/Alert';
 import Button from '../common/Button';
-import IconTile from '../common/IconTile';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
 import { ApiError } from '../../services/api';
@@ -71,41 +69,37 @@ export default function TimezoneSettings() {
   const unchanged = selected === saved && !isDefault;
 
   return (
-    <Card as="section" aria-labelledby="timezone-heading">
-      <CardHeader>
-        <div className="flex items-start gap-3">
-          <IconTile icon={Clock} tone="blue" />
-          <div>
-            <CardTitle as="h3" id="timezone-heading">
-              Time zone
-            </CardTitle>
-            <CardDescription>
-              Your time zone decides when a new day starts for deadline and follow-up urgency. For example, a follow-up
-              due today becomes overdue at midnight in this time zone. Dates you enter are never shifted.
-            </CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5 pt-5">
-        <dl className="grid gap-3 text-[13.5px] sm:grid-cols-2">
-          <div className="rounded-xl bg-surface px-4 py-3">
-            <dt className="text-[12px] font-medium text-muted-foreground">Current time zone</dt>
-            <dd className="mt-1 font-semibold text-foreground" data-testid="current-timezone">
+    <section aria-labelledby="timezone-heading" className="grid gap-x-12 gap-y-5 border-t border-ink pt-5 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div>
+        <h3 id="timezone-heading" className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
+          Time zone
+        </h3>
+        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-muted">
+          Your time zone decides when a new day starts for deadline and follow-up urgency. For example, a follow-up due today
+          becomes overdue at midnight in this time zone. Dates you enter are never shifted.
+        </p>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-5">
+        <dl className="grid gap-x-8 gap-y-4 text-[13.5px] sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">Current time zone</dt>
+            <dd className="mt-1 font-semibold text-ink" data-testid="current-timezone">
               {label(saved)}
-              {isDefault && <span className="ml-1.5 font-normal text-muted-foreground">(default, not chosen yet)</span>}
+              {isDefault && <span className="ml-1.5 font-normal text-ink-muted">(default, not chosen yet)</span>}
             </dd>
-            <dd className="mt-0.5 text-[12.5px] text-muted-foreground">It is {formatTimeInZone(now, saved)} there.</dd>
+            <dd className="mt-0.5 text-[12.5px] text-ink-muted">It is {formatTimeInZone(now, saved)} there.</dd>
           </div>
-          <div className="rounded-xl bg-surface px-4 py-3">
-            <dt className="text-[12px] font-medium text-muted-foreground">Detected from this browser</dt>
-            <dd className="mt-1 font-semibold text-foreground" data-testid="detected-timezone">
+          <div className="min-w-0">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">Detected from this browser</dt>
+            <dd className="mt-1 font-semibold text-ink" data-testid="detected-timezone">
               {detected ? label(detected) : 'Not available'}
             </dd>
           </div>
         </dl>
 
-        <form onSubmit={handleSave} noValidate className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+        <form onSubmit={handleSave} noValidate className="flex max-w-xl flex-col gap-3">
+          <div className="flex flex-col gap-2">
             <Label htmlFor="timezone-select">Time zone for priorities</Label>
             <NativeSelect
               id="timezone-select"
@@ -152,7 +146,7 @@ export default function TimezoneSettings() {
             )}
           </div>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

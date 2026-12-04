@@ -5,6 +5,7 @@ import AppLayout from '../components/layout/AppLayout';
 import BulkApplicationRow from '../components/applications/BulkApplicationRow';
 import Alert from '../components/common/Alert';
 import Button from '../components/common/Button';
+import PageHeader from '../components/common/PageHeader';
 import { buttonVariants } from '@/components/ui/button';
 import { useToast } from '../context/ToastContext';
 import { useFormSubmission } from '../hooks/useFormSubmission';
@@ -150,37 +151,38 @@ export default function BulkAddApplications() {
   return (
     <AppLayout title="Add multiple applications">
       <div className="flex flex-col gap-6">
-        <section aria-labelledby="bulk-heading" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <Link
             to="/applications"
-            className="inline-flex w-fit items-center gap-1.5 rounded text-[13px] font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45"
+            className="inline-flex w-fit items-center gap-1.5 rounded text-[13px] font-semibold text-ink-muted outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/35"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             Back to applications
           </Link>
-          <div>
-            <h2 id="bulk-heading" className="text-2xl font-bold tracking-tight text-foreground">
-              Add multiple applications
-            </h2>
-            <p className="mt-1.5 max-w-2xl text-[14px] text-muted-foreground">
-              Fill in one card per application (up to {MAX_BULK_ROWS}). Company and position are required
-              <span className="text-destructive" aria-hidden="true">
-                {' '}*
-              </span>
-              . Everything is checked before anything is saved, and applications are created one at a time.
-            </p>
-          </div>
-        </section>
+          <PageHeader
+            id="bulk-heading"
+            title="Add multiple applications"
+            description={
+              <>
+                Fill in one entry per application (up to {MAX_BULK_ROWS}). Company and position are required
+                <span className="text-destructive" aria-hidden="true">
+                  {' '}*
+                </span>
+                . Everything is checked before anything is saved, and applications are created one at a time.
+              </>
+            }
+          />
+        </div>
 
         {/* Live progress and results */}
         <div aria-live="polite" className="space-y-3">
           {progress && (
-            <div className="rounded-2xl border border-violet-200 bg-card p-4 shadow-xs" role="status">
-              <p className="text-[14px] font-semibold text-foreground">
+            <div className="border-y border-hairline py-4" role="status">
+              <p className="text-[14px] font-semibold text-ink">
                 Creating {progress.current} of {progress.total} {progress.total === 1 ? 'application' : 'applications'}…
               </p>
-              <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div className="h-full rounded-full bg-brand-gradient transition-[width]" style={{ width: `${(progress.current / progress.total) * 100}%` }} />
+              <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-hairline" aria-hidden="true">
+                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(progress.current / progress.total) * 100}%` }} />
               </div>
             </div>
           )}
@@ -233,7 +235,7 @@ export default function BulkAddApplications() {
             </div>
           )}
 
-          <div className="sticky bottom-0 z-10 -mx-4 flex flex-col-reverse gap-2 border-t border-border bg-background/95 px-4 py-4 backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-end sm:rounded-2xl sm:border sm:px-5">
+          <div className="sticky bottom-0 z-10 -mx-4 flex flex-col-reverse gap-2 border-t border-hairline bg-background/95 px-4 py-3.5 backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-end sm:px-0">
             {allDone ? (
               <>
                 <Button variant="secondary" onClick={startNewBatch}>

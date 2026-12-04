@@ -6,6 +6,7 @@ import AppLayout from '../components/layout/AppLayout';
 import Button from '../components/common/Button';
 import Alert from '../components/common/Alert';
 import EmptyState from '../components/common/EmptyState';
+import PageHeader from '../components/common/PageHeader';
 import ApplicationList from '../components/applications/ApplicationList';
 import ApplicationFormDialog from '../components/applications/ApplicationFormDialog';
 import ApplicationDetailsSheet from '../components/applications/ApplicationDetailsSheet';
@@ -31,16 +32,16 @@ function errorMessage(error) {
 
 function LoadingSkeleton() {
   return (
-    <div role="status" aria-live="polite" className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+    <div role="status" aria-live="polite" className="border-t border-ink">
       <span className="sr-only">Loading applications…</span>
       {[0, 1, 2, 3].map((row) => (
-        <div key={row} className="flex items-center gap-3 border-b border-border px-5 py-4 last:border-b-0" aria-hidden="true">
-          <span className="size-9 animate-pulse rounded-xl bg-gray-100" />
+        <div key={row} className="flex items-center gap-3 border-b border-hairline py-4" aria-hidden="true">
+          <span className="size-9 animate-pulse rounded-[7px] bg-gray-100" />
           <div className="flex-1 space-y-2">
             <span className="block h-3 w-1/3 animate-pulse rounded bg-gray-100" />
             <span className="block h-3 w-1/4 animate-pulse rounded bg-gray-100" />
           </div>
-          <span className="hidden h-5 w-20 animate-pulse rounded-full bg-gray-100 sm:block" />
+          <span className="hidden h-3 w-20 animate-pulse rounded bg-gray-100 sm:block" />
         </div>
       ))}
     </div>
@@ -130,11 +131,11 @@ export default function Applications() {
     );
   } else if (data && data.pagination.total === 0) {
     content = (
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-        <EmptyState illustration="folder" tone="violet" title="No applications yet" className="py-10">
+      <div className="border-y border-hairline pb-8">
+        <EmptyState title="No applications yet" className="pb-5">
           Add the jobs you're applying for to track their status, deadlines and your interest in one place.
         </EmptyState>
-        <div className="mt-5 flex justify-center">{addButton}</div>
+        <div className="flex justify-center">{addButton}</div>
       </div>
     );
   } else if (data) {
@@ -143,7 +144,7 @@ export default function Applications() {
         {data.applications.length > 0 ? (
           <ApplicationList applications={data.applications} busy={isFetching} onView={openDetails} onEdit={openEdit} onDelete={openDelete} />
         ) : (
-          <p className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center text-muted-foreground">This page has no applications.</p>
+          <p className="border-y border-hairline px-6 py-10 text-center text-ink-muted">This page has no applications.</p>
         )}
         <Pagination pagination={data.pagination} onPageChange={goToPage} disabled={isFetching} />
       </div>
@@ -152,29 +153,28 @@ export default function Applications() {
 
   return (
     <AppLayout title="Applications">
-      <div className="flex flex-col gap-6">
-        <section aria-labelledby="applications-heading" className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 id="applications-heading" className="text-2xl font-bold tracking-tight text-foreground">
-                Your applications
-              </h2>
-              {total !== null && (
-                <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-200" data-testid="application-count">
-                  {pluralize(total, 'application')}
-                </span>
-              )}
-            </div>
-            <p className="mt-1.5 text-[14px] text-muted-foreground">Every job you're tracking, newest first.</p>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Link to="/applications/bulk" className={buttonVariants({ variant: 'outline', className: 'w-full sm:w-auto' })}>
-              <ListPlus aria-hidden="true" />
-              Add multiple
-            </Link>
-            {addButton}
-          </div>
-        </section>
+      <div className="flex flex-col gap-8">
+        <PageHeader
+          id="applications-heading"
+          title="Your applications"
+          aside={
+            total !== null && (
+              <span className="text-[14px] font-medium text-ink-muted tabular-nums" data-testid="application-count">
+                {pluralize(total, 'application')}
+              </span>
+            )
+          }
+          description="Every job you're tracking, newest first."
+          actions={
+            <>
+              <Link to="/applications/bulk" className={buttonVariants({ variant: 'outline', className: 'w-full sm:w-auto' })}>
+                <ListPlus aria-hidden="true" />
+                Add multiple
+              </Link>
+              {addButton}
+            </>
+          }
+        />
 
         {content}
       </div>

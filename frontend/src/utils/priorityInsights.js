@@ -6,13 +6,14 @@
 export const PRIORITY_CATEGORIES = ['Critical', 'High', 'Medium', 'Low', 'No action'];
 
 // Colour is never the only cue: the category name and the numeric score are always shown.
-// Text/background pairs are WCAG AA (4.5:1+).
+// `text` is the restrained category label colour (>= 4.5:1 on white); `bar` fills the
+// thin score indicator; `ring` and `accent` are kept for the calendar and charts.
 export const CATEGORY_STYLES = {
-  Critical: { badge: 'bg-red-50 text-red-700 ring-red-200', ring: '#dc2626', bar: 'bg-red-500', accent: 'border-l-red-500' },
-  High: { badge: 'bg-orange-50 text-orange-800 ring-orange-200', ring: '#ea580c', bar: 'bg-orange-500', accent: 'border-l-orange-500' },
-  Medium: { badge: 'bg-blue-50 text-blue-700 ring-blue-200', ring: '#2563eb', bar: 'bg-blue-500', accent: 'border-l-blue-500' },
-  Low: { badge: 'bg-gray-100 text-gray-700 ring-gray-200', ring: '#6b7280', bar: 'bg-gray-400', accent: 'border-l-gray-300' },
-  'No action': { badge: 'bg-gray-50 text-gray-600 ring-gray-200', ring: '#9ca3af', bar: 'bg-gray-300', accent: 'border-l-gray-200' },
+  Critical: { text: 'text-red-700', ring: '#dc2626', bar: 'bg-red-500', accent: 'border-l-red-500' },
+  High: { text: 'text-orange-700', ring: '#ea580c', bar: 'bg-orange-500', accent: 'border-l-orange-500' },
+  Medium: { text: 'text-blue-700', ring: '#2563eb', bar: 'bg-blue-500', accent: 'border-l-blue-500' },
+  Low: { text: 'text-ink-muted', ring: '#6b7280', bar: 'bg-gray-400', accent: 'border-l-gray-300' },
+  'No action': { text: 'text-ink-muted', ring: '#9ca3af', bar: 'bg-gray-300', accent: 'border-l-gray-200' },
 };
 
 export const FACTORS = [

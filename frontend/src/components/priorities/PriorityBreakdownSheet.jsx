@@ -2,6 +2,7 @@ import { Info, PanelRightOpen } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import StatusBadge from '../applications/StatusBadge';
+import CompanyMonogram from '../common/CompanyMonogram';
 import { CategoryBadge, ScoreMeter, UrgencyBadges } from './PriorityIndicators';
 import { CATEGORY_STYLES, FACTORS, FORMULA } from '../../utils/priorityInsights';
 import { formatDate } from '../../utils/formatters';
@@ -28,50 +29,55 @@ function BreakdownBody({ item, onOpenDetails, referenceDate, timezone }) {
 
   return (
     <>
-      <header className="border-b border-border px-6 pb-5 pr-16 pt-6">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Priority breakdown · Rank #{item.rank}</p>
-        <SheetTitle className="mt-1 break-words text-lg font-bold leading-snug tracking-tight text-foreground">{item.position}</SheetTitle>
-        <SheetDescription className="break-words text-[14px] text-muted-foreground">{item.company}</SheetDescription>
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <StatusBadge status={item.status} />
-          <CategoryBadge category={priority.category} />
+      <header className="border-b border-hairline px-6 pb-5 pr-16 pt-6">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted">Priority breakdown · Rank #{item.rank}</p>
+        <div className="mt-3 flex items-start gap-3.5">
+          <CompanyMonogram name={item.company} />
+          <div className="min-w-0">
+            <SheetTitle className="break-words text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink">{item.position}</SheetTitle>
+            <SheetDescription className="break-words text-[14px] text-ink-muted">{item.company}</SheetDescription>
+            <StatusBadge status={item.status} className="mt-1.5" />
+          </div>
         </div>
       </header>
 
-      <div className="flex flex-col gap-6 px-6 py-5">
-        <section aria-labelledby="overall-heading" className="rounded-2xl border border-border bg-surface p-4">
-          <h3 id="overall-heading" className="text-[13px] font-semibold text-muted-foreground">
+      <div className="flex flex-col px-6">
+        <section aria-labelledby="overall-heading" className="border-b border-hairline py-5">
+          <h3 id="overall-heading" className="text-[13px] font-medium text-ink-muted">
             Overall score
           </h3>
-          <ScoreMeter score={priority.score} category={priority.category} size="lg" className="mt-1" />
-          <p className="mt-2 text-[13px] text-muted-foreground">
-            Category: <span className="font-semibold text-foreground">{priority.category}</span>
+          <div className="mt-2 flex items-end justify-between gap-4">
+            <ScoreMeter score={priority.score} category={priority.category} size="lg" className="w-40" />
+            <CategoryBadge category={priority.category} className="pb-1" />
+          </div>
+          <p className="mt-3 text-[13px] text-ink-muted">
+            Category: <span className="font-semibold text-ink">{priority.category}</span>
             {priority.nextActionDate && (
               <>
-                {' '}· Next action <span className="font-semibold text-foreground">{formatDate(priority.nextActionDate)}</span>
+                {' '}· Next action <span className="font-mono text-ink">{formatDate(priority.nextActionDate)}</span>
               </>
             )}
           </p>
           {priority.override && (
-            <p className="mt-2 flex items-start gap-2 text-[13px] text-foreground" data-testid="priority-override">
-              <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-2 flex items-start gap-2 text-[13px] text-ink" data-testid="priority-override">
+              <Info className="mt-0.5 size-4 shrink-0 text-ink-muted" aria-hidden="true" />
               {priority.override}
             </p>
           )}
           <UrgencyBadges application={item} className="mt-3" />
         </section>
 
-        <section aria-labelledby="factors-heading">
-          <h3 id="factors-heading" className="text-[15px] font-bold tracking-tight text-foreground">
+        <section aria-labelledby="factors-heading" className="border-b border-hairline py-5">
+          <h3 id="factors-heading" className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
             How the score is made
           </h3>
-          <p className="mt-1 font-mono text-[13px] text-foreground" data-testid="priority-formula">
+          <p className="mt-1.5 font-mono text-[12.5px] text-ink-muted" data-testid="priority-formula">
             {FORMULA}
           </p>
           <table className="mt-3 w-full text-left text-[13px]" data-testid="factor-table">
             <caption className="sr-only">Factor scores and weighted contributions</caption>
             <thead>
-              <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.06em] text-ink-muted">
                 <th scope="col" className="py-2 pr-2 font-semibold">Factor</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Score</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Weight</th>
@@ -82,51 +88,50 @@ function BreakdownBody({ item, onOpenDetails, referenceDate, timezone }) {
               {FACTORS.map(({ key, letter, label }) => {
                 const factor = priority.factors[key];
                 return (
-                  <tr key={key} className="border-b border-border/70 align-top last:border-b-0" data-testid={`factor-${key}`}>
-                    <th scope="row" className="py-2.5 pr-2 font-medium text-foreground">
-                      {label} <span className="text-muted-foreground">({letter})</span>
-                      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+                  <tr key={key} className="border-b border-hairline align-top last:border-b-0" data-testid={`factor-${key}`}>
+                    <th scope="row" className="py-2.5 pr-2 font-medium text-ink">
+                      {label} <span className="text-ink-muted">({letter})</span>
+                      <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-hairline" aria-hidden="true">
                         <span className={`block h-full rounded-full ${style.bar}`} style={{ width: `${factor.score}%` }} />
                       </span>
                     </th>
-                    <td className="px-2 py-2.5 text-right tabular-nums">{factor.score}/100</td>
-                    <td className="px-2 py-2.5 text-right tabular-nums">{Math.round(factor.weight * 100)}%</td>
-                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums text-foreground">{points(factor.contribution)}</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[12.5px] tabular-nums">{factor.score}/100</td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[12.5px] tabular-nums">{Math.round(factor.weight * 100)}%</td>
+                    <td className="py-2.5 pl-2 text-right font-mono text-[12.5px] font-semibold tabular-nums text-ink">{points(factor.contribution)}</td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot>
-              <tr className="border-t border-border">
-                <th scope="row" colSpan={3} className="py-2.5 pr-2 text-right font-semibold text-foreground">
+              <tr className="border-t border-ink">
+                <th scope="row" colSpan={3} className="py-2.5 pr-2 text-right font-semibold text-ink">
                   Total {priority.override ? '(before override)' : '(rounded to score)'}
                 </th>
-                <td className="py-2.5 pl-2 text-right font-bold tabular-nums text-foreground">{points(priority.rawScore)}</td>
+                <td className="py-2.5 pl-2 text-right font-mono text-[13px] font-bold tabular-nums text-ink">{points(priority.rawScore)}</td>
               </tr>
             </tfoot>
           </table>
         </section>
 
-        <section aria-labelledby="explanations-heading">
-          <h3 id="explanations-heading" className="text-[15px] font-bold tracking-tight text-foreground">
+        <section aria-labelledby="explanations-heading" className="py-5">
+          <h3 id="explanations-heading" className="text-[15px] font-semibold tracking-[-0.01em] text-ink">
             Why it ranks here
           </h3>
-          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[13.5px] leading-relaxed text-foreground marker:text-subtle-foreground" data-testid="priority-explanations">
+          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-[13.5px] leading-relaxed text-ink marker:text-ink-faint" data-testid="priority-explanations">
             {priority.explanations.map((text) => (
               <li key={text}>{text}</li>
             ))}
           </ul>
           {referenceDate && (
-            <p className="mt-3 text-[12px] text-subtle-foreground">
+            <p className="mt-3 text-[12px] text-ink-muted">
               Dates compared with {formatDate(referenceDate)}, today in {(timezone ?? 'UTC').replaceAll('_', ' ')} (calendar days).
             </p>
           )}
+          <Button variant="outline" className="mt-5 w-full sm:w-auto" onClick={() => onOpenDetails(item)}>
+            <PanelRightOpen aria-hidden="true" />
+            Open application details
+          </Button>
         </section>
-
-        <Button variant="outline" className="w-full sm:w-auto" onClick={() => onOpenDetails(item)}>
-          <PanelRightOpen aria-hidden="true" />
-          Open application details
-        </Button>
       </div>
     </>
   );

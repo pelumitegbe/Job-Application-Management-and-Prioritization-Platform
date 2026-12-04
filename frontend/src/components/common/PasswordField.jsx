@@ -17,7 +17,7 @@ export default function PasswordField({ label, ...props }) {
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
           aria-pressed={visible}
-          className="inline-flex size-8 items-center justify-center rounded-md text-subtle-foreground outline-none transition-colors hover:bg-violet-50 hover:text-violet-700 focus-visible:ring-3 focus-visible:ring-ring/40"
+          className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Icon className="size-4" aria-hidden="true" />
         </button>

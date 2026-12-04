@@ -91,7 +91,8 @@ const rankedItems = (n, start = 1) => Array.from({ length: n }, (_, i) => makeIt
 
 const list = () => screen.findByTestId('priority-list');
 const items = () => within(screen.getByTestId('priority-list')).getAllByTestId('priority-item');
-const ranksShown = () => items().map((li) => within(li).getByTestId('priority-rank').textContent.replace('Rank ', ''));
+// The rank is shown as a bare number (with "Rank " for screen readers); '#' keeps the expectations readable.
+const ranksShown = () => items().map((li) => within(li).getByTestId('priority-rank').textContent.replace('Rank ', '#'));
 const summaryValue = (key) => within(screen.getByTestId(`summary-${key}`)).getByRole('definition').textContent.match(/^\d+/)?.[0];
 
 // ---------------------------------------------------------------------------
@@ -115,12 +116,12 @@ describe('Priorities page: ranked list', () => {
     expect(within(first).getByTestId('category-badge')).toHaveTextContent('Critical');
     expect(within(first).getByText('Priority score 84 out of 100')).toBeInTheDocument();
     expect(within(first).getByText('Interest 5 of 5 (Very high)')).toBeInTheDocument();
-    expect(within(first).getByText(/Next action:/)).toHaveTextContent('Next action: Nov 25, 2026');
+    expect(within(first).getByText(/Next action/)).toHaveTextContent('Next action Nov 25, 2026');
     // The most relevant explanation is the strongest time-based factor.
     expect(within(first).getByTestId('priority-explanation')).toHaveTextContent('Deadline in 2 days.');
     // Without time pressure, the stage explanation is shown.
     expect(within(items()[1]).getByTestId('priority-explanation')).toHaveTextContent('Interviewing: stage weighting applied.');
-    expect(within(items()[1]).getByText(/Next action:/)).toHaveTextContent('Next action: None');
+    expect(within(items()[1]).getByText(/Next action/)).toHaveTextContent('Next action None');
   });
 
   test('score visualization is readable without colour: the number is printed and the bar matches it', async () => {
@@ -139,13 +140,13 @@ describe('Priorities page: ranked list', () => {
     const badges = items().map((li) => within(li).getByTestId('category-badge'));
     expect(badges.map((b) => b.textContent)).toEqual(['Critical', 'High', 'Medium', 'Low', 'No action']);
     expect(badges[0]).toHaveClass('text-red-700');
-    expect(badges[1]).toHaveClass('text-orange-800');
+    expect(badges[1]).toHaveClass('text-orange-700');
     expect(badges[2]).toHaveClass('text-blue-700');
-    expect(badges[3]).toHaveClass('text-gray-700');
-    expect(badges[4]).toHaveClass('text-gray-600');
+    expect(badges[3]).toHaveClass('text-ink-muted');
+    expect(badges[4]).toHaveClass('text-ink-muted');
   });
 
-  test('urgency warnings: an overdue follow-up stays visible on a Medium item; due today, upcoming and expired deadlines', async () => {
+  test('one urgency explanation per row, coloured when urgent: an overdue follow-up stands out even on a Medium item', async () => {
     const ranked = [
       makeItem(1, { score: 40, followUp: { score: 100, contribution: 25, explanation: 'Follow-up overdue by 3 days.', daysUntil: -3, overdue: true } }),
       makeItem(2, { score: 35, followUp: { score: 90, contribution: 22.5, explanation: 'Follow-up due today.', daysUntil: 0 } }),
@@ -156,12 +157,17 @@ describe('Priorities page: ranked list', () => {
     await list();
     const [overdue, today, soon, expired] = items();
     expect(within(overdue).getByTestId('category-badge')).toHaveTextContent('Medium');
-    expect(within(overdue).getByTestId('urgency-follow-up-overdue')).toHaveTextContent('Follow-up overdue by 3 days');
-    expect(within(overdue).getByTestId('urgency-follow-up-overdue')).toHaveClass('text-red-700');
-    expect(within(today).getByTestId('urgency-follow-up-today')).toHaveTextContent('Follow-up due today');
-    expect(within(soon).getByTestId('urgency-deadline-soon')).toHaveTextContent('Deadline in 5 days');
-    expect(within(expired).getByTestId('urgency-deadline-expired')).toHaveTextContent('Deadline passed');
-    expect(within(expired).getByTestId('priority-explanation')).toHaveTextContent('Deadline passed 2 days ago.');
+    const explanation = (li) => within(li).getByTestId('priority-explanation');
+    expect(explanation(overdue)).toHaveTextContent('Follow-up overdue by 3 days.');
+    expect(explanation(overdue)).toHaveClass('text-red-700');
+    expect(explanation(today)).toHaveTextContent('Follow-up due today.');
+    expect(explanation(today)).toHaveClass('text-amber-800');
+    expect(explanation(soon)).toHaveTextContent('Deadline in 5 days.');
+    expect(explanation(soon)).toHaveClass('text-amber-800');
+    expect(explanation(expired)).toHaveTextContent('Deadline passed 2 days ago.');
+    expect(explanation(expired)).toHaveClass('text-ink-muted');
+    // No duplicate urgency badges in the list (they remain in the breakdown sheet).
+    expect(within(overdue).queryByTestId('urgency-follow-up-overdue')).toBeNull();
   });
 });
 
@@ -427,11 +433,11 @@ describe('Priorities page: states', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('responsive layout: cards stack on mobile and use columns from md; summary is 2-up then 4-up; mobile nav links to Priorities', async () => {
+  test('responsive layout: rows widen their score column from md; summary is 2-up then 4-up; mobile nav links to Priorities', async () => {
     const { user } = setup(createBackend(rankedItems(2)));
     await list();
-    expect(items()[0].className).toMatch(/grid-cols-\[auto_minmax\(0,1fr\)_auto\]/);
-    expect(items()[0].className).toMatch(/md:grid-cols-\[auto_minmax\(0,1fr\)_13rem_auto\]/);
+    expect(items()[0].className).toMatch(/grid-cols-\[1\.75rem_2\.25rem_minmax\(0,1fr\)_auto\]/);
+    expect(items()[0].className).toMatch(/md:grid-cols-\[2rem_2\.25rem_minmax\(0,1fr\)_8\.5rem\]/);
     const summaryGrid = screen.getByTestId('summary-actionable').parentElement;
     expect(summaryGrid).toHaveClass('grid-cols-2', 'lg:grid-cols-4');
 
@@ -442,7 +448,7 @@ describe('Priorities page: states', () => {
 });
 
 describe('Dashboard: Top priorities', () => {
-  test('shows the top 3 actionable applications from one request, and links to /priorities', async () => {
+  test('shows up to five actionable applications from one request, as a ranked list, and links to /priorities', async () => {
     const ranked = [
       makeItem(1, { score: 84, followUp: { score: 100, contribution: 25, explanation: 'Follow-up overdue by 2 days.', daysUntil: -2, overdue: true } }),
       makeItem(2, { score: 58 }),
@@ -454,21 +460,35 @@ describe('Dashboard: Top priorities', () => {
 
     const card = await screen.findByRole('region', { name: 'Top priorities' });
     const top = await within(card).findByTestId('top-priorities');
-    expect(top.children).toHaveLength(3);
+    expect(top.children).toHaveLength(4); // all four (the list shows up to five)
     const first = top.children[0];
     expect(first).toHaveTextContent('Role 1');
     expect(first).toHaveTextContent('Company 1');
     expect(within(first).getByText('Priority score 84 out of 100')).toBeInTheDocument();
     expect(within(first).getByTestId('category-badge')).toHaveTextContent('Critical');
-    expect(within(first).getByTestId('urgency-follow-up-overdue')).toBeInTheDocument();
-    expect(first).toHaveTextContent('Follow-up overdue by 2 days.');
-    expect(backend.calls).toEqual(['priorities page=1 limit=3']); // no includeRejected: actionable only
+    // One concise urgency explanation (no duplicate badge), coloured when urgent.
+    expect(within(first).getByTestId('top-priority-explanation')).toHaveTextContent('Follow-up overdue by 2 days.');
+    expect(within(first).getByTestId('top-priority-explanation')).toHaveClass('text-red-700');
+    expect(within(first).queryByTestId('urgency-follow-up-overdue')).toBeNull();
+    // Top priorities: one request without includeRejected (actionable only). The other
+    // dashboard requests are the full ranking for the Upcoming actions card.
+    expect(backend.calls.filter((c) => c.includes('limit=5'))).toEqual(['priorities page=1 limit=5']);
 
     // Existing statistics are still on the dashboard.
     expect(screen.getByRole('region', { name: 'Overview' })).toBeInTheDocument();
 
     await user.click(within(card).getByRole('link', { name: 'View all priorities' }));
     await waitFor(() => expect(currentPath()).toBe('/priorities'));
+  });
+
+  test('selecting a ranked row opens the existing application details sheet', async () => {
+    const backend = createBackend([makeItem(1, { score: 70 }), makeItem(2, { score: 40 })]);
+    const { user } = setup(backend, '/dashboard');
+    const card = await screen.findByRole('region', { name: 'Top priorities' });
+    await user.click(await within(card).findByRole('button', { name: 'Company 1, Role 1: view details' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Role 1' });
+    expect(await within(sheet).findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(backend.calls).toContain('get app0001');
   });
 
   test('shows an error with retry when priorities fail to load', async () => {

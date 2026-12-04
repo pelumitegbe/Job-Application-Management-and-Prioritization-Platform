@@ -215,7 +215,8 @@ describe('editing', () => {
     expect(JSON.parse(patch.slice(patch.indexOf('{')))).toEqual({ position: 'Software Engineer', status: 'Offer' });
 
     expect(within(toasts()).getByText('Changes saved')).toBeInTheDocument();
-    await waitFor(() => expect(within(rowFor('Software Engineer')).getByText('Offer')).toHaveClass('text-green-800'));
+    // Status is a word plus a coloured dot; the Offer dot is green.
+    await waitFor(() => expect(within(rowFor('Software Engineer')).getByText('Offer').querySelector('span')).toHaveClass('bg-green-500'));
   });
 
   test('clearing optional fields sends null so the backend removes them', async () => {
@@ -471,8 +472,9 @@ describe('dashboard statistics', () => {
     expect(screen.getByTestId('stat-inProgress')).toHaveTextContent('Applied or Interviewing');
 
     const recent = screen.getByRole('region', { name: 'Recent applications' });
-    expect(within(recent).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(recent).getByText("You're tracking 6 applications. Here are the latest.")).toBeInTheDocument();
+    // A compact table: one body row per recent application.
+    expect(recent.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(within(recent).getByText('Latest of 6 applications')).toBeInTheDocument();
   });
 
   test('statistics cover every page, fetched sequentially (not just the first page)', async () => {

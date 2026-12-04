@@ -1,55 +1,39 @@
-import { Link } from 'react-router';
-import { ArrowRight, Plus } from 'lucide-react';
-import { buttonVariants } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import Button from '../common/Button';
-import EmptyStateIllustration from '../illustrations/EmptyStateIllustration';
+import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import CompanyMonogram from '../common/CompanyMonogram';
+import SectionHeader from '../common/SectionHeader';
 import StatusBadge from '../applications/StatusBadge';
-import { formatDate, pluralize } from '../../utils/formatters';
+import { formatDate, formatLocalDate, pluralize } from '../../utils/formatters';
 
-/** Latest applications (from the same data as the statistics) or an empty state. */
-export default function RecentApplications({ recent, total, isLoading, error, onAdd }) {
+/** The latest applications (same data as the statistics) as a flat, compact table. */
+export default function RecentApplications({ recent, total, isLoading, error, onAdd, onSelect }) {
   const isEmpty = !isLoading && !error && total === 0;
 
   return (
-    <Card as="section" aria-labelledby="recent-heading">
-      <div className="flex flex-col gap-4 p-6 sm:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 id="recent-heading" className="text-[17px] font-bold tracking-tight text-foreground">
-              {isEmpty ? 'No applications yet' : 'Recent applications'}
-            </h3>
-            <p className="mt-1 text-[13.5px] text-muted-foreground">
-              {isEmpty
-                ? 'Add the jobs you’re applying for and follow each one from Saved to Offer.'
-                : total
-                  ? `You're tracking ${pluralize(total, 'application')}. Here are the latest.`
-                  : 'Your latest applications appear here.'}
-            </p>
-          </div>
-          {!isEmpty && (
-            <Link to="/applications" className={buttonVariants({ variant: 'outline', className: 'shrink-0' })}>
-              View all applications
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          )}
-        </div>
+    <section aria-labelledby="recent-heading" className="min-w-0">
+      <SectionHeader
+        id="recent-heading"
+        title={isEmpty ? 'No applications yet' : 'Recent applications'}
+        note={!isEmpty && total ? `Latest of ${pluralize(total, 'application')}` : undefined}
+        link={isEmpty ? undefined : { to: '/applications', label: 'View all applications' }}
+      />
 
+      <div>
         {isLoading && (
-          <ul className="divide-y divide-border rounded-xl border border-border" aria-hidden="true">
+          <div aria-hidden="true">
             {[0, 1, 2].map((i) => (
-              <li key={i} className="flex items-center gap-3 px-4 py-3.5">
-                <span className="size-8 animate-pulse rounded-lg bg-gray-100" />
+              <div key={i} className="flex items-center gap-3 border-b border-hairline py-3.5 last:border-b-0">
+                <span className="size-7 animate-pulse rounded-[7px] bg-gray-100" />
                 <span className="h-3 w-1/3 animate-pulse rounded bg-gray-100" />
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
 
         {isEmpty && (
-          <div className="flex flex-col items-center gap-4 rounded-2xl bg-violet-50/60 px-6 py-8 text-center">
-            <EmptyStateIllustration variant="folder" tone="violet" className="w-20" />
-            <Button onClick={onAdd}>
+          <div className="flex flex-col items-start gap-3 py-6">
+            <p className="text-[14px] text-ink-muted">Add the jobs you’re applying for and follow each one from Saved to Offer.</p>
+            <Button variant="brand" onClick={onAdd} className="h-9 rounded-lg px-3.5 text-[13.5px]">
               <Plus aria-hidden="true" />
               Add your first application
             </Button>
@@ -57,25 +41,54 @@ export default function RecentApplications({ recent, total, isLoading, error, on
         )}
 
         {!isLoading && !error && recent.length > 0 && (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-            {recent.map((application) => (
-              <li key={application.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-xs font-bold text-violet-700" aria-hidden="true">
-                  {application.company.trim().charAt(0).toUpperCase()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-semibold text-foreground">{application.position}</p>
-                  <p className="truncate text-[13px] text-muted-foreground">
-                    {application.company}
-                    {application.deadline && <> · Deadline {formatDate(application.deadline)}</>}
-                  </p>
-                </div>
-                <StatusBadge status={application.status} />
-              </li>
-            ))}
-          </ul>
+          <table className="w-full table-fixed text-left">
+            <caption className="sr-only">Most recently added applications</caption>
+            <thead className="hidden sm:table-header-group">
+              <tr className="border-b border-hairline text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                <th scope="col" className="py-2.5 font-semibold">Application</th>
+                <th scope="col" className="w-36 py-2.5 font-semibold">Status</th>
+                <th scope="col" className="w-32 py-2.5 font-semibold">Deadline</th>
+                <th scope="col" className="w-32 py-2.5 text-right font-semibold">Added</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((application) => (
+                <tr
+                  key={application.id}
+                  className="group relative border-b border-hairline last:border-b-0 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-brand/40"
+                >
+                  <td className="py-3 pr-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <CompanyMonogram name={application.company} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">
+                          <button
+                            type="button"
+                            onClick={() => onSelect?.(application)}
+                            aria-label={`${application.position} at ${application.company}: view details`}
+                            className="text-left outline-none transition-colors group-hover:text-brand after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+                          >
+                            {application.position}
+                          </button>
+                        </p>
+                        <p className="truncate text-[13px] text-ink-muted">
+                          {application.company}
+                          <span className="sm:hidden"> · {application.status}</span>
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="hidden py-3 sm:table-cell">
+                    <StatusBadge status={application.status} />
+                  </td>
+                  <td className="hidden py-3 font-mono text-[12.5px] text-ink-muted sm:table-cell">{application.deadline ? formatDate(application.deadline) : '—'}</td>
+                  <td className="hidden py-3 text-right font-mono text-[12.5px] text-ink-muted sm:table-cell">{formatLocalDate(application.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
-    </Card>
+    </section>
   );
 }

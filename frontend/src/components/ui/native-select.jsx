@@ -7,10 +7,10 @@ export function NativeSelect({ className, children, ...props }) {
     <div className="relative">
       <select
         className={cn(
-          'flex h-11 w-full min-w-0 appearance-none rounded-lg border border-input bg-card pl-3.5 pr-10 text-sm text-foreground shadow-xs',
-          'transition-[border-color,box-shadow] duration-150 outline-none hover:border-gray-500',
-          'focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-violet-500/20',
-          'aria-invalid:border-destructive aria-invalid:focus-visible:ring-red-500/20',
+          'flex h-10 w-full min-w-0 appearance-none rounded-lg border border-input bg-card pl-3 pr-10 text-[14px] text-foreground',
+          'transition-[border-color,box-shadow] duration-150 outline-none hover:border-ink-muted',
+          'focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15',
+          'aria-invalid:border-destructive aria-invalid:focus-visible:ring-red-500/15',
           'disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-70',
           className
         )}

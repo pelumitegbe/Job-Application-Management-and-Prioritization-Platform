@@ -103,7 +103,7 @@ describe('Applications page: listing', () => {
     const first = within(rows[0]);
     expect(first.getByText('Software Engineering Intern')).toBeInTheDocument();
     expect(first.getByText('Microsoft')).toBeInTheDocument();
-    expect(first.getByText('Interviewing')).toHaveClass('text-teal-800');
+    expect(first.getByText('Interviewing').querySelector('span')).toHaveClass('bg-teal-500'); // status dot
     expect(first.getByText('Redmond, WA')).toBeInTheDocument();
     expect(first.getByText(formatDate('2026-11-11T00:00:00.000Z'))).toBeInTheDocument();
     expect(first.getByText(formatDate('2026-11-30T00:00:00.000Z'))).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('Applications page: listing', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
     const second = within(rows[1]);
-    expect(second.getByText('Saved')).toHaveClass('text-gray-700');
+    expect(second.getByText('Saved').querySelector('span')).toHaveClass('bg-gray-400');
     expect(second.getAllByText('—').length).toBeGreaterThanOrEqual(3); // no location/dates
     expect(second.queryByRole('link')).not.toBeInTheDocument();
 
@@ -127,11 +127,11 @@ describe('Applications page: listing', () => {
     expect(formatDate('not a date')).toBeNull();
   });
 
-  test('each status has its own badge colour', async () => {
+  test('each status has its own dot colour (and its word)', async () => {
     const statuses = ['Saved', 'Applied', 'Interviewing', 'Offer', 'Rejected'];
     setup({ 'GET /api/applications': () => pageResponse(statuses.map((status, i) => makeApplication(i + 1, { status }))) });
     const rows = within(await screen.findByTestId('applications-table')).getAllByRole('row').slice(1);
-    const classes = statuses.map((status, i) => within(rows[i]).getByText(status).className);
+    const classes = statuses.map((status, i) => within(rows[i]).getByText(status).querySelector('span').className);
     expect(new Set(classes).size).toBe(5);
   });
 

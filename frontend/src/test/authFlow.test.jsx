@@ -181,9 +181,9 @@ describe('logout and expiry', () => {
     expect(within(header).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
 
     // Not-yet-built features are still labelled as coming soon.
-    for (const name of ['Upcoming deadlines', 'Follow-up reminders']) {
-      expect(within(screen.getByRole('region', { name })).getByText('Coming soon')).toBeInTheDocument();
-    }
+    // Deadlines and follow-ups are live now (Milestone 6A): the Upcoming actions card replaces the placeholders.
+    expect(screen.queryByText('Coming soon')).not.toBeInTheDocument();
+    expect(await within(screen.getByRole('region', { name: 'Upcoming actions' })).findByText('No upcoming actions')).toBeInTheDocument();
     // Statistics are real (here: an account with no applications), not placeholders.
     const overview = screen.getByRole('region', { name: 'Overview' });
     await waitFor(() => expect(within(overview).getByTestId('stat-total')).toHaveTextContent('Total applications0'));
@@ -191,25 +191,27 @@ describe('logout and expiry', () => {
     // Priority ranking is built now: the Top priorities card is live.
     const top = screen.getByRole('region', { name: 'Top priorities' });
     expect(within(top).queryByText('Coming soon')).not.toBeInTheDocument();
-    expect(await within(top).findByText('Nothing to prioritise yet')).toBeInTheDocument();
+    expect(await within(top).findByText(/Nothing to prioritise yet/)).toBeInTheDocument();
   });
 
-  test('sidebar: Dashboard, Applications, Priorities and Settings are links; Follow-ups is disabled, not a link', async () => {
+  test('sidebar: every page is a link, in order, and there are no disabled "Soon" items left', async () => {
     mockFetch({ 'GET /api/auth/me': () => jsonResponse(200, { user: testUser }) });
     storeSession();
     renderApp('/dashboard');
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: 'Applications' })).toHaveAttribute('href', '/applications');
-    expect(within(nav).getByRole('link', { name: 'Priorities' })).toHaveAttribute('href', '/priorities');
-    expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
-    expect(within(nav).getAllByRole('link')).toHaveLength(4);
-    for (const label of ['Follow-ups']) {
-      const item = within(nav).getByText(label).closest('[aria-disabled]');
-      expect(item).toHaveAttribute('aria-disabled', 'true');
-      expect(item).toHaveTextContent(/Soon: not available yet/);
-    }
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Dashboard', '/dashboard'],
+      ['Applications', '/applications'],
+      ['Priorities', '/priorities'],
+      ['Action Center', '/actions'],
+      ['Calendar', '/calendar'],
+      ['Settings', '/settings'],
+    ]);
+    expect(nav.querySelector('[aria-disabled]')).toBeNull();
+    expect(within(nav).queryByText('Coming next')).not.toBeInTheDocument();
   });
 
   test('mobile navigation opens in a dialog and closes with Escape', async () => {

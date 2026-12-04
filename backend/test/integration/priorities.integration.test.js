@@ -189,4 +189,25 @@ describe('priorities integration (real MongoDB)', { skip }, () => {
     const after = await JobApplication.collection.findOne({ _id: new mongoose.Types.ObjectId(deadline.id) });
     assert.deepEqual(after, before);
   });
+  test('follow-up reschedule and clear through PATCH (Milestone 6A Action Center)', async () => {
+    const created = await create(alice, { company: 'Follow Co', position: 'Follow Role', status: 'Applied', followUpDate: day(-2) });
+    const moved = await api('PATCH', `/api/applications/${created.id}`, { token: alice.token, body: { followUpDate: day(5) } });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.application.followUpDate, `${day(5)}T00:00:00.000Z`);
+
+    const cleared = await api('PATCH', `/api/applications/${created.id}`, { token: alice.token, body: { followUpDate: null } });
+    assert.equal(cleared.status, 200);
+    assert.equal('followUpDate' in cleared.body.application, false);
+    const raw = await JobApplication.collection.findOne({ _id: new mongoose.Types.ObjectId(created.id) });
+    assert.equal('followUpDate' in raw, false, 'the field is removed, not set to null');
+    assert.equal(raw.company, 'Follow Co', 'other fields untouched');
+
+    const ranked = await api('GET', '/api/applications/priorities?limit=100', { token: alice.token });
+    const item = ranked.body.applications.find((a) => a.id === created.id);
+    assert.equal(item.priority.factors.followUp.daysUntil, null);
+    assert.equal(item.priority.factors.followUp.explanation, 'No follow-up date is set.');
+
+    // Bob cannot change Alice's follow-up.
+    assert.equal((await api('PATCH', `/api/applications/${created.id}`, { token: bob.token, body: { followUpDate: null } })).status, 404);
+  });
 });

@@ -1,7 +1,8 @@
 import { cn } from '@/lib/utils';
 
 export function Card({ className, as: Component = 'div', ...props }) {
-  return <Component className={cn('rounded-2xl border border-border/80 bg-card text-card-foreground shadow-sm', className)} {...props} />;
+  // Used only where grouping is essential (e.g. one bulk-entry row); pages otherwise use rules and whitespace.
+  return <Component className={cn('rounded-xl border border-hairline bg-card text-card-foreground', className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }) {
