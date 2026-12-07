@@ -46,7 +46,7 @@ export default function AppLayout({ title, children, hideTimezoneSuggestion = fa
     <div className={cn('min-h-full lg:grid lg:grid-cols-[244px_minmax(0,1fr)]', canvas === 'plain' ? 'bg-canvas' : 'bg-background')}>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-md focus:ring-3 focus:ring-ring/45"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-md focus:ring-3 focus:ring-ring/80"
       >
         Skip to content
       </a>
@@ -54,7 +54,7 @@ export default function AppLayout({ title, children, hideTimezoneSuggestion = fa
       {/* Desktop rail */}
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-r lg:border-hairline lg:bg-rail">
         <div className="flex h-16 items-center px-5">
-          <Link to="/dashboard" className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+          <Link to="/dashboard" className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/80">
             <Logo ink />
           </Link>
         </div>

@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentPath, jsonResponse, mockFetch, readStoredSession, renderApp, storeSession, testUser } from './helpers';
-import { addDays, buildActions, classifyActions, dashboardActions, relativeLabel } from '../utils/actions';
+import { addDays, dashboardActions, relativeLabel } from '../utils/actions';
 import { calendarDateInTimeZone } from '../utils/timezone';
 import { MIDNIGHT_GRACE_MS } from '../hooks/usePriorityAutoRefresh';
+import { readRoutes } from './fakeReadApi';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -53,95 +54,21 @@ function app(fields) {
   return { id: fields.id ?? `app${seq}`, company: fields.company ?? `Company ${seq}`, position: fields.position ?? `Role ${seq}`, status: 'Applied', ...fields };
 }
 
-const ranked = (apps, today) => apps.map((a, i) => ({ ...scored(a, today), rank: i + 1 }));
-
 // ---------------------------------------------------------------------------
-describe('action classification (utils/actions.js)', () => {
-  const today = '2026-11-23';
+describe('action helpers (utils/actions.js)', () => {
 
-  test('buckets: overdue, today, upcoming (1–7 days), expired, later; rejected excluded', () => {
-    const items = ranked(
-      [
-        app({ id: 'over', followUpDate: iso('2026-11-20') }),
-        app({ id: 'fu-today', followUpDate: iso('2026-11-23') }),
-        app({ id: 'dl-today', status: 'Saved', deadline: iso('2026-11-23') }),
-        app({ id: 'fu-7', followUpDate: iso('2026-11-30') }),
-        app({ id: 'fu-8', followUpDate: iso('2026-12-01') }),
-        app({ id: 'expired', status: 'Saved', deadline: iso('2026-11-21') }),
-        app({ id: 'rejected', status: 'Rejected', followUpDate: iso('2026-11-20'), deadline: iso('2026-11-24') }),
-      ],
-      today
-    );
-    const byKey = Object.fromEntries(buildActions(items).map((a) => [a.key, a.bucket]));
-    expect(byKey).toEqual({
-      'over:followUp': 'overdue',
-      'fu-today:followUp': 'today',
-      'dl-today:deadline': 'today',
-      'fu-7:followUp': 'upcoming',
-      'fu-8:followUp': 'later',
-      'expired:deadline': 'expired',
-    });
-  });
-
-  test('deadlines only apply to Saved applications; follow-ups apply to every non-rejected status', () => {
-    const items = ranked(
-      ['Saved', 'Applied', 'Interviewing', 'Offer'].map((status) => app({ id: status, status, deadline: iso('2026-11-25'), followUpDate: iso('2026-11-25') })),
-      today
-    );
-    const keys = buildActions(items).map((a) => a.key);
-    expect(keys.filter((k) => k.endsWith(':deadline'))).toEqual(['Saved:deadline']);
-    expect(keys.filter((k) => k.endsWith(':followUp'))).toEqual(['Saved:followUp', 'Applied:followUp', 'Interviewing:followUp', 'Offer:followUp']);
-  });
-
-  test('an expired deadline is never an upcoming or due-today action, nor an overdue follow-up', () => {
-    const c = classifyActions(ranked([app({ status: 'Saved', deadline: iso('2026-11-22') })], today));
-    expect(c.summary).toEqual({ overdue: 0, today: 0, upcoming: 0, expired: 1 });
-  });
-
-  test('sorting: most overdue first; today deadlines first; upcoming chronological; expired most recent first', () => {
-    const items = ranked(
-      [
-        app({ id: 'o1', followUpDate: iso('2026-11-22') }),
-        app({ id: 'o5', followUpDate: iso('2026-11-18') }),
-        app({ id: 'o3', followUpDate: iso('2026-11-20') }),
-        app({ id: 't-fu', followUpDate: iso('2026-11-23') }),
-        app({ id: 't-dl', status: 'Saved', deadline: iso('2026-11-23') }),
-        app({ id: 'u5', followUpDate: iso('2026-11-28') }),
-        app({ id: 'u2-fu', followUpDate: iso('2026-11-25') }),
-        app({ id: 'u2-dl', status: 'Saved', deadline: iso('2026-11-25') }),
-        app({ id: 'u1', followUpDate: iso('2026-11-24') }),
-        app({ id: 'e10', status: 'Saved', deadline: iso('2026-11-13') }),
-        app({ id: 'e1', status: 'Saved', deadline: iso('2026-11-22') }),
-      ],
-      today
-    );
-    const c = classifyActions(items);
-    const ids = (list) => list.map((a) => a.item.id);
-    expect(ids(c.overdue)).toEqual(['o5', 'o3', 'o1']);
-    expect(c.today.map((a) => a.type)).toEqual(['deadline', 'followUp']);
-    expect(ids(c.upcoming)).toEqual(['u1', 'u2-dl', 'u2-fu', 'u5']);
-    expect(ids(c.expired)).toEqual(['e1', 'e10']);
-  });
-
-  test('summary counts each action once; one application can have a follow-up and a deadline action', () => {
-    const c = classifyActions(ranked([app({ id: 'both', status: 'Saved', followUpDate: iso(today), deadline: iso(today) }), app({ followUpDate: iso('2026-11-10') })], today));
-    expect(c.summary).toEqual({ overdue: 1, today: 2, upcoming: 0, expired: 0 });
-    const all = [...c.overdue, ...c.today, ...c.upcoming, ...c.expired].map((a) => a.key);
-    expect(new Set(all).size).toBe(all.length);
-  });
+  // Building and classifying actions moved to the backend in Milestone 7A.2
+  // (backend/test/actionRules.test.js runs these cases against the real rules).
 
   test('dashboard list: overdue, then today, then upcoming, at most five, never expired', () => {
-    const items = ranked(
-      [
-        app({ id: 'up', followUpDate: iso('2026-11-26') }),
-        app({ id: 'exp', status: 'Saved', deadline: iso('2026-11-01') }),
-        app({ id: 'today', followUpDate: iso('2026-11-23') }),
-        app({ id: 'over', followUpDate: iso('2026-11-21') }),
-        ...[1, 2, 3].map((n) => app({ id: `more${n}`, followUpDate: iso(`2026-11-2${6 + n}`) })),
-      ],
-      today
-    );
-    expect(dashboardActions(classifyActions(items), 5).map((a) => a.item.id)).toEqual(['over', 'today', 'up', 'more1', 'more2']);
+    const action = (id, bucket) => ({ key: `${id}:followUp`, bucket, item: { id } });
+    const sections = {
+      overdue: [action('over', 'overdue')],
+      today: [action('today', 'today')],
+      upcoming: ['up', 'more1', 'more2', 'more3'].map((id) => action(id, 'upcoming')),
+      expired: [action('exp', 'expired')],
+    };
+    expect(dashboardActions(sections, 5).map((a) => a.item.id)).toEqual(['over', 'today', 'up', 'more1', 'more2']);
   });
 
   test('labels and calendar arithmetic', () => {
@@ -167,19 +94,12 @@ function createBackend({ apps = [], timezone = 'America/Chicago', today } = {}) 
   state.routes = {
     'GET /api/auth/me': () => jsonResponse(200, { user: { ...testUser, timezone: state.timezone, timezoneSource: 'user' } }),
     'GET /api/applications': () => jsonResponse(200, { applications: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } }),
-    'GET /api/applications/priorities': ({ url }) => {
-      const params = new URL(url).searchParams;
-      const limit = Number(params.get('limit') || 20);
-      const includeRejected = params.get('includeRejected') === 'true';
-      const ref = todayNow();
-      state.calls.push(`priorities ${ref} limit=${limit}`);
-      const eligible = state.apps.filter((a) => includeRejected || a.status !== 'Rejected').map((a) => scored(a, ref));
-      return jsonResponse(200, {
-        applications: eligible.slice(0, limit),
-        pagination: { page: 1, limit, total: eligible.length, totalPages: 1, hasNextPage: false, hasPrevPage: false },
-        scoring: { formula: 'P = 0.40D + 0.25F + 0.20S + 0.15I', referenceDate: ref, timezone: state.timezone, includeRejected },
-      });
-    },
+    ...readRoutes({
+      scoredItems: (ref) => state.apps.map((a) => scored(a, ref)),
+      reference: todayNow,
+      timezone: () => state.timezone,
+      calls: state.calls,
+    }),
     'GET /api/applications/:id': ({ params }) => {
       const found = state.apps.find((a) => a.id === params.id);
       return found ? jsonResponse(200, { application: found }) : jsonResponse(404, { status: 'error', message: 'Application not found.' });
@@ -277,6 +197,24 @@ describe('Action Center page', () => {
     expect(screen.getByTestId('actions-date')).toHaveTextContent('in America/Chicago');
   });
 
+  test('more than 1,000 actions: exact counts, 20 per section, and "Show more" loads the next 20', async () => {
+    const today = chicagoToday();
+    const many = Array.from({ length: 1100 }, (_, i) => app({ id: `bulk${i}`, company: `Bulk ${i}`, followUpDate: iso(addDays(today, -1 - (i % 30))) }));
+    const backend = createBackend({ apps: many });
+    const { user } = setup(backend);
+    await screen.findByTestId('section-overdue');
+    expect(summary('overdue')).toBe('1100');
+    expect(within(section('overdue')).getByRole('heading', { level: 3 })).toHaveTextContent('1100');
+    expect(cardsIn('overdue')).toHaveLength(20);
+    expect(backend.calls).toHaveLength(1);
+
+    await user.click(screen.getByTestId('show-more-overdue'));
+    await waitFor(() => expect(cardsIn('overdue')).toHaveLength(40));
+    expect(screen.getByTestId('show-more-overdue')).toHaveTextContent('(40 of 1100)');
+    expect(backend.calls.at(-1)).toMatch(/limit=20&section=overdue&page=2$/);
+    expect(screen.queryByTestId('show-more-today')).not.toBeInTheDocument(); // nothing more to show there
+  });
+
   test('section empty states', async () => {
     const today = chicagoToday();
     setup(createBackend({ apps: [app({ followUpDate: iso(addDays(today, 3)) })] }));
@@ -298,9 +236,9 @@ describe('Action Center page', () => {
     let fail = true;
     let release;
     setup(backend, '/actions', {
-      'GET /api/applications/priorities': (req) =>
+      'GET /api/applications/actions': (req) =>
         new Promise((resolve, reject) => {
-          release = () => (fail ? reject(new TypeError('Failed to fetch')) : resolve(backend.routes['GET /api/applications/priorities'](req)));
+          release = () => (fail ? reject(new TypeError('Failed to fetch')) : resolve(backend.routes['GET /api/applications/actions'](req)));
         }),
     });
     expect(await screen.findByText('Loading actions…')).toBeInTheDocument();
@@ -314,7 +252,7 @@ describe('Action Center page', () => {
   });
 
   test('an unauthorized response ends the session; the route requires login', async () => {
-    setup(createBackend(), '/actions', { 'GET /api/applications/priorities': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }) });
+    setup(createBackend(), '/actions', { 'GET /api/applications/actions': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }) });
     await waitFor(() => expect(currentPath()).toBe('/login'));
     expect(readStoredSession()).toBeNull();
   });
@@ -489,7 +427,7 @@ describe('time zone correctness', () => {
     expect(summary('today')).toBe('2');
 
     await flush(10_000 + MIDNIGHT_GRACE_MS);
-    expect(backend.calls).toEqual(['priorities 2026-11-29 limit=100', 'priorities 2026-11-30 limit=100']);
+    expect(backend.calls).toEqual(['actions 2026-11-29 America/Chicago limit=20', 'actions 2026-11-30 America/Chicago limit=20']);
     expect(within(cardsIn('overdue')[0]).getByTestId('action-urgency')).toHaveTextContent('Overdue by 1 day');
     expect(within(cardsIn('expired')[0]).getByTestId('action-urgency')).toHaveTextContent('Passed 1 day ago');
     expect(summary('today')).toBe('0');
@@ -543,8 +481,7 @@ describe('dashboard Upcoming actions', () => {
     const backend = createBackend({ apps: [] });
     let fail = true;
     const { user } = setup(backend, '/dashboard', {
-      'GET /api/applications/priorities': (req) =>
-        fail && new URL(req.url).searchParams.get('includeRejected') === 'true' ? jsonResponse(503, { status: 'error', message: 'Service unavailable.' }) : backend.routes['GET /api/applications/priorities'](req),
+      'GET /api/applications/actions': (req) => (fail ? jsonResponse(503, { status: 'error', message: 'Service unavailable.' }) : backend.routes['GET /api/applications/actions'](req)),
     });
     const card = await screen.findByRole('region', { name: 'Upcoming actions' });
     expect(await within(card).findByText(/Couldn't load actions/)).toBeInTheDocument();

@@ -174,9 +174,13 @@ describe('JobApplication schema', () => {
     assert.equal(doc.user.toString(), owner.toString());
   });
 
-  test('declares an owner-scoped index for the newest-first list query', () => {
+  test('declares owner-scoped indexes for the list, follow-up and deadline queries', () => {
     const indexes = JobApplication.schema.indexes().map(([fields]) => fields);
-    assert.deepEqual(indexes, [{ user: 1, createdAt: -1, _id: -1 }]);
+    assert.deepEqual(indexes, [
+      { user: 1, createdAt: -1, _id: -1 }, // list (newest first), stats, ranking
+      { user: 1, followUpDate: 1 }, // Action Center / calendar follow-ups
+      { user: 1, status: 1, deadline: 1 }, // Action Center / calendar deadlines, stats (covered)
+    ]);
   });
 
   test('has timestamps and serializes id/user as strings without _id or __v', () => {

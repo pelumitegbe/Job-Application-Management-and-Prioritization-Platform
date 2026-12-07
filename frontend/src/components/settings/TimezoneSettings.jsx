@@ -81,7 +81,7 @@ export default function TimezoneSettings() {
       </div>
 
       <div className="flex min-w-0 flex-col gap-5">
-        <dl className="grid gap-x-8 gap-y-4 text-[13.5px] sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13.5px] [overflow-wrap:anywhere] sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">Current time zone</dt>
             <dd className="mt-1 font-semibold text-ink" data-testid="current-timezone">

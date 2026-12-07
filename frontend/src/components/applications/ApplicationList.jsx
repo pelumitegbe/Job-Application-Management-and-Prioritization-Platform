@@ -7,7 +7,7 @@ import { InterestLevelIndicator } from './InterestLevel';
 
 const EMPTY = <span className="text-ink-faint">—</span>;
 const iconButton =
-  'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/35';
+  'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/80';
 
 const describe = (application) => `${application.position} at ${application.company}`;
 
@@ -34,7 +34,7 @@ function ViewButton({ application, onView, className }) {
       onClick={() => onView(application)}
       aria-label={`${describe(application)}: view details`}
       className={cn(
-        'rounded-sm text-left text-[14px] font-semibold tracking-[-0.01em] text-ink outline-none transition-colors group-hover:text-primary hover:underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/35',
+        'rounded-sm text-left text-[14px] font-semibold tracking-[-0.01em] text-ink outline-none transition-colors group-hover:text-primary hover:underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/80',
         className
       )}
     >
@@ -120,7 +120,7 @@ function ApplicationTable({ applications, onView, onEdit, onDelete }) {
   );
 }
 
-const textAction = 'inline-flex h-9 items-center rounded-md px-2 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/35';
+const textAction = 'inline-flex h-9 items-center rounded-md px-2 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/80';
 
 /** Mobile (below md): compact rows separated by hairlines, no cards and no horizontal scrolling. */
 function ApplicationCards({ applications, onView, onEdit, onDelete }) {

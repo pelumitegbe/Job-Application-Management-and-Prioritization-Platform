@@ -2,6 +2,7 @@ const dotenv = require("dotenv");
 const path = require("node:path");
 const { getJwtSecret } = require("./auth");
 const { parseHttpLogging } = require("../middleware/requestLogger");
+const { parseAllowedOrigins, parseTrustProxy } = require("./security");
 
 // Load variables from backend/.env into process.env (if the file exists).
 dotenv.config({ path: path.resolve(__dirname, "../../.env"), quiet: true });
@@ -43,6 +44,10 @@ function loadConfig() {
 			`Invalid HTTP_LOGGING value "${process.env.HTTP_LOGGING}". Use true or false (or leave it unset).`,
 		);
 	}
+
+	// CORS origins (required in production) and trusted proxy hops.
+	parseAllowedOrigins();
+	parseTrustProxy();
 
 	return {
 		port: readPort(),

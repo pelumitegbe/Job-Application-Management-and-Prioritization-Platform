@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+afterEach(() => vi.restoreAllMocks());
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentPath, inOneHour, jsonResponse, mockFetch, readStoredSession, renderApp, storeSession, testUser } from './helpers';
@@ -85,18 +87,96 @@ describe('authentication initialization', () => {
     expect(readStoredSession()).toBeNull();
   });
 
-  test('if the server is unreachable, the user sees a message and the token is kept for a retry', async () => {
+  test('if the server is unreachable, a protected page shows a recovery screen and keeps the session', async () => {
+    let down = true;
+    mockFetch({
+      'GET /api/auth/me': () => {
+        if (down) throw new TypeError('Failed to fetch');
+        return jsonResponse(200, { user: testUser });
+      },
+    });
+    storeSession({ token: 'stored.jwt.token' });
+    const user = userEvent.setup();
+    renderApp('/dashboard');
+
+    const recovery = await screen.findByTestId('session-unavailable');
+    expect(currentPath()).toBe('/dashboard'); // not sent to login
+    expect(within(recovery).getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(within(recovery).getByRole('alert')).toHaveTextContent("We couldn't reach the server to restore your session.");
+    expect(readStoredSession()?.token).toBe('stored.jwt.token');
+
+    // Still down: retrying keeps the recovery screen and the session.
+    await user.click(within(recovery).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(within(screen.getByTestId('session-unavailable')).getByRole('button', { name: 'Try again' })).toBeEnabled());
+    expect(readStoredSession()?.token).toBe('stored.jwt.token');
+
+    // Back up: retrying restores the session on the page the user asked for.
+    down = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Welcome, Ada' })).toBeInTheDocument();
+    expect(currentPath()).toBe('/dashboard');
+  });
+
+  test.each([
+    [503, 'The server is temporarily unavailable'],
+    [502, 'The server is temporarily unavailable'],
+    [500, 'The server had a problem while checking your session'],
+  ])('a %i from /me is a server problem, not a logout: the session is kept', async (status, message) => {
+    mockFetch({ 'GET /api/auth/me': () => jsonResponse(status, { status: 'error', message: 'Internal server error' }) });
+    storeSession({ token: 'stored.jwt.token' });
+    renderApp('/applications');
+    expect(await screen.findByTestId('session-unavailable')).toHaveTextContent(message);
+    expect(currentPath()).toBe('/applications');
+    expect(readStoredSession()?.token).toBe('stored.jwt.token');
+  });
+
+  test('coming back online retries automatically', async () => {
+    let down = true;
+    mockFetch({
+      'GET /api/auth/me': () => {
+        if (down) throw new TypeError('Failed to fetch');
+        return jsonResponse(200, { user: testUser });
+      },
+    });
+    storeSession();
+    renderApp('/');
+    await screen.findByTestId('session-unavailable');
+    down = false;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(currentPath()).toBe('/dashboard'));
+  });
+
+  test('"Log out" on the recovery screen discards the session and opens the login page', async () => {
     mockFetch({
       'GET /api/auth/me': () => {
         throw new TypeError('Failed to fetch');
       },
     });
-    storeSession({ token: 'stored.jwt.token' });
-    renderApp('/dashboard');
+    storeSession();
+    const user = userEvent.setup();
+    renderApp('/login');
+    const recovery = await screen.findByTestId('session-unavailable');
+    await user.click(within(recovery).getByRole('button', { name: 'Log out' }));
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(readStoredSession()).toBeNull();
+  });
 
+  test('a session that expired during the outage is discarded on the next retry', async () => {
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    mockFetch({
+      'GET /api/auth/me': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    storeSession({ expiresAt });
+    const user = userEvent.setup();
+    renderApp('/dashboard');
+    const recovery = await screen.findByTestId('session-unavailable');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(expiresAt) + 1000);
+    await user.click(within(recovery).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(currentPath()).toBe('/login'));
-    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't reach the server to restore your session.");
-    expect(readStoredSession()?.token).toBe('stored.jwt.token');
+    expect(screen.getByRole('alert')).toHaveTextContent('Your session has expired. Please log in again.');
+    expect(readStoredSession()).toBeNull();
   });
 
   test('an authenticated user visiting /login or /register is redirected to the dashboard', async () => {
@@ -170,7 +250,13 @@ describe('logout and expiry', () => {
     mockFetch({
       'GET /api/auth/me': () => jsonResponse(200, { user: testUser }),
       'GET /api/applications': () => jsonResponse(200, emptyPage(100)),
-      'GET /api/applications/priorities': () => jsonResponse(200, emptyPage(3)),
+      'GET /api/applications/stats': () => jsonResponse(200, { stats: { total: 0, inProgress: 0, interviews: 0, offers: 0, byStatus: {} } }),
+      'GET /api/applications/priorities': () =>
+        jsonResponse(200, { ...emptyPage(5), hasApplications: false, summary: { actionable: 0, highPriority: 0, overdueFollowUps: 0, upcomingDeadlines: 0 } }),
+      'GET /api/applications/actions': () => {
+        const empty = { actions: [], pagination: emptyPage(5).pagination };
+        return jsonResponse(200, { summary: { overdue: 0, today: 0, upcoming: 0, expired: 0 }, sections: { overdue: empty, today: empty, upcoming: empty, expired: empty } });
+      },
     });
     storeSession();
     renderApp('/dashboard');
@@ -192,6 +278,18 @@ describe('logout and expiry', () => {
     const top = screen.getByRole('region', { name: 'Top priorities' });
     expect(within(top).queryByText('Coming soon')).not.toBeInTheDocument();
     expect(await within(top).findByText(/Nothing to prioritise yet/)).toBeInTheDocument();
+  });
+
+  test('pages other than the dashboard are lazy-loaded behind an app-shell fallback', async () => {
+    mockFetch({ 'GET /api/auth/me': () => jsonResponse(200, { user: testUser }) });
+    storeSession();
+    renderApp('/settings');
+    // The first render suspends on the lazy page: the shell (with the page title) shows a loading state.
+    const fallback = await screen.findByTestId('route-loading');
+    expect(fallback).toHaveTextContent('Opening Settings…');
+    expect(within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByTestId('route-loading')).not.toBeInTheDocument();
   });
 
   test('sidebar: every page is a link, in order, and there are no disabled "Soon" items left', async () => {

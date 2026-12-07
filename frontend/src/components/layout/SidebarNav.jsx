@@ -33,7 +33,7 @@ export default function SidebarNav({ onNavigate }) {
                     className={({ isActive }) =>
                       cn(
                         'group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] outline-none transition-colors',
-                        'focus-visible:ring-2 focus-visible:ring-brand/40',
+                        'focus-visible:ring-2 focus-visible:ring-brand/80',
                         isActive
                           ? 'bg-canvas font-semibold text-ink shadow-[0_0_0_1px_var(--hairline-strong),0_1px_2px_rgb(0_0_0/0.04)]'
                           : 'font-medium text-ink-muted hover:bg-black/[0.04] hover:text-ink'

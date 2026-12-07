@@ -40,7 +40,7 @@ export function InterestLevelInput({ value, onChange, name = 'interestLevel', er
                 'flex h-8 items-center justify-center rounded-md text-[13.5px] font-semibold text-ink-muted transition-colors',
                 'hover:bg-black/[0.04] hover:text-ink',
                 'peer-checked:bg-primary peer-checked:text-white',
-                'peer-focus-visible:ring-3 peer-focus-visible:ring-ring/35'
+                'peer-focus-visible:ring-3 peer-focus-visible:ring-ring/80'
               )}
               aria-hidden="true"
             >

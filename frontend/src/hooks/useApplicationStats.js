@@ -1,41 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
-import { fetchAllApplications } from '../services/applicationService';
-import { computeStats } from '../utils/applicationStats';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getApplicationStats, listApplications } from '../services/applicationService';
+import { onApplicationsChanged } from '../services/applicationEvents';
 
 /**
- * Loads the user's applications (bounded, sequential pagination; see
- * fetchAllApplications) and derives dashboard statistics from them.
- * Returns { stats, recent, total, complete, isLoading, error, reload }.
+ * Dashboard statistics (GET /api/applications/stats, counted by the server over
+ * every application) and the most recent applications (one small list page).
+ * Reloads after applications are created, edited or deleted; only the newest
+ * request may update state, and nothing updates after unmount.
+ * Returns { stats, recent, total, isLoading, error, reload }.
  */
 export function useApplicationStats({ recentCount = 3 } = {}) {
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [reloadToken, setReloadToken] = useState(0);
+  const [state, setState] = useState({ result: null, error: null, isLoading: true });
+  const controllerRef = useRef(null);
+  const requestIdRef = useRef(0);
+
+  const reload = useCallback(() => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const requestId = ++requestIdRef.current;
+    setState((s) => ({ ...s, isLoading: true, error: null }));
+    Promise.all([getApplicationStats({ signal: controller.signal }), listApplications({ page: 1, limit: recentCount, signal: controller.signal })])
+      .then(([stats, recent]) => {
+        if (requestId === requestIdRef.current) setState({ result: { stats, recent: recent.applications, total: stats.total }, error: null, isLoading: false });
+      })
+      .catch((error) => {
+        if (requestId === requestIdRef.current && !controller.signal.aborted) setState((s) => ({ ...s, error, isLoading: false }));
+      });
+  }, [recentCount]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    setIsLoading(true);
-    setError(null);
+    reload();
+    return () => {
+      controllerRef.current?.abort();
+      requestIdRef.current += 1;
+    };
+  }, [reload]);
 
-    fetchAllApplications({ signal: controller.signal })
-      .then(({ applications, total, complete }) => {
-        const stats = computeStats(applications);
-        // `total` comes from the backend's pagination metadata, so it is exact
-        // even if the page cap stopped the loop early.
-        setResult({ stats: { ...stats, total }, recent: applications.slice(0, recentCount), total, complete });
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(err);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
-      });
+  useEffect(() => onApplicationsChanged(reload), [reload]);
 
-    return () => controller.abort();
-  }, [reloadToken, recentCount]);
-
-  const reload = useCallback(() => setReloadToken((n) => n + 1), []);
-
-  return { ...(result || { stats: null, recent: [], total: null, complete: true }), isLoading, error, reload };
+  return { ...(state.result || { stats: null, recent: [], total: null }), isLoading: state.isLoading, error: state.error, reload };
 }

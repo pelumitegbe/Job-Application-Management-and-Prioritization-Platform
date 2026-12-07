@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchAllPriorities, getPriorities } from '../services/applicationService';
+import { getPriorities } from '../services/applicationService';
 import { onApplicationsChanged } from '../services/applicationEvents';
 import { useAuth } from './useAuth';
 import { usePriorityAutoRefresh } from './usePriorityAutoRefresh';
@@ -13,15 +13,21 @@ import { usePriorityAutoRefresh } from './usePriorityAutoRefresh';
  *   reload) are merged into one request.
  * - Reloads when applications change, when the user's time zone changes, at
  *   local midnight, and on tab return / reconnect if the date has changed.
+ * - A new `load` function (e.g. other filters or another page) loads at once;
+ *   the previous data stays visible meanwhile, with isLoading set.
  * `load(signal)` resolves to data; `scoringOf(data)` returns its { timezone, referenceDate }.
+ * `onRefresh()`, if given, runs before every refresh (not before a plain `load`
+ * change); the calendar uses it to drop its cache of loaded ranges.
  */
-function usePriorityData(load, scoringOf) {
+export function usePriorityData(load, scoringOf, { onRefresh } = {}) {
   const { user } = useAuth();
   const userTimeZone = user?.timezone;
   const [state, setState] = useState({ data: null, error: null, isLoading: true, loadedAt: 0 });
   const controllerRef = useRef(null);
   const requestIdRef = useRef(0);
   const pendingRef = useRef(false);
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
 
   const run = useCallback(() => {
     controllerRef.current?.abort();
@@ -44,6 +50,7 @@ function usePriorityData(load, scoringOf) {
     pendingRef.current = true;
     queueMicrotask(() => {
       pendingRef.current = false;
+      onRefreshRef.current?.();
       run();
     });
   }, [run]);
@@ -73,18 +80,25 @@ function usePriorityData(load, scoringOf) {
   return { data: state.data, error: state.error, isLoading: state.isLoading, reload };
 }
 
-const loadAll = (signal) => fetchAllPriorities({ signal });
-const scoringOfAll = (data) => ({ timezone: data.timezone, referenceDate: data.referenceDate });
-
-/** Full backend ranking for the Priorities page (bounded, sequential). */
-export function usePriorities() {
-  return usePriorityData(loadAll, scoringOfAll);
-}
-
 const scoringOfPage = (data) => ({ timezone: data.scoring?.timezone, referenceDate: data.scoring?.referenceDate });
+
+/**
+ * One page of the server-side ranking for the Priorities page. Filtering and
+ * paging happen on the server after global ranking, so ranks and the summary
+ * always describe every application.
+ */
+export function usePriorities({ page = 1, limit, category = '', status = '', includeRejected = false } = {}) {
+  const load = useCallback(
+    (signal) => getPriorities({ page, limit, category: category || undefined, status: status || undefined, includeRejected, signal }),
+    [page, limit, category, status, includeRejected]
+  );
+  return usePriorityData(load, scoringOfPage);
+}
 
 /** The top N actionable applications (one request: ?limit=N), for the dashboard. */
 export function useTopPriorities(count = 3) {
   const load = useCallback((signal) => getPriorities({ page: 1, limit: count, signal }), [count]);
   return usePriorityData(load, scoringOfPage);
 }
+
+export { scoringOfPage };

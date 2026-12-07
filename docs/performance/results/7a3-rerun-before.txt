@@ -1,0 +1,18 @@
+
+=== before: user with 150 applications
+dashboard  requests= 6 records=  305 bytes=   267.5 KiB  median wall=  351 ms (n=7)
+priorities requests= 2 records=  150 bytes=   189.3 KiB  median wall=  300 ms (n=7)
+actions    requests= 2 records=  150 bytes=   189.3 KiB  median wall=  307 ms (n=7)
+calendar   requests= 2 records=  150 bytes=   189.3 KiB  median wall=  298 ms (n=7)
+
+=== before: user with 1500 applications
+dashboard  requests=22 records= 2005 bytes=  1777.5 KiB  median wall= 2674 ms (n=7)
+priorities requests=10 records= 1000 bytes=  1285.6 KiB  median wall= 2373 ms (n=7)
+actions    requests=10 records= 1000 bytes=  1285.6 KiB  median wall= 2324 ms (n=7)
+calendar   requests=10 records= 1000 bytes=  1285.6 KiB  median wall= 2340 ms (n=7)
+
+=== before: user with 10000 applications
+dashboard  requests=22 records= 2005 bytes=  1814.2 KiB  median wall= 8346 ms (n=7)
+priorities requests=10 records= 1000 bytes=  1322.6 KiB  median wall= 6833 ms (n=7)
+actions    requests=10 records= 1000 bytes=  1322.6 KiB  median wall= 7020 ms (n=7)
+calendar   requests=10 records= 1000 bytes=  1322.6 KiB  median wall= 7195 ms (n=7)

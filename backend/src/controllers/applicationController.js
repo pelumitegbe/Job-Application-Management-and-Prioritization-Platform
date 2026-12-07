@@ -4,6 +4,9 @@ const {
   validateObjectId,
   validatePagination,
   validatePriorityQuery,
+  validateActionsQuery,
+  validateCalendarQuery,
+  validateNoQuery,
 } = require('../validators/applicationValidators');
 const applicationService = require('../services/applicationService');
 const authService = require('../services/authService');
@@ -15,6 +18,13 @@ const { createHttpError, createValidationError } = require('../utils/httpError')
 function validated(result) {
   if (result.errors.length) throw createValidationError(result);
   return result.value;
+}
+
+/** Scoring context: "now" in the signed-in user's own time zone (UTC by default). */
+async function scoringContext(userId) {
+  const timezone = await authService.getUserTimeZone(userId);
+  if (!timezone) throw createHttpError(401, 'User account no longer exists.');
+  return { now: new Date(), timezone };
 }
 
 async function create(req, res) {
@@ -29,13 +39,31 @@ async function list(req, res) {
   res.status(200).json(result);
 }
 
-// Ranked by priority score, recalculated as of "now" on every request, using
-// the calendar date in the signed-in user's own time zone (UTC by default).
+// Dashboard statistics, counted by the database over every application.
+async function stats(req, res) {
+  validated(validateNoQuery(req.query));
+  const result = await applicationService.getApplicationStats(req.auth.userId);
+  res.status(200).json({ stats: result });
+}
+
+// Ranked by priority score, recalculated as of "now" on every request.
 async function priorities(req, res) {
   const query = validated(validatePriorityQuery(req.query));
-  const timezone = await authService.getUserTimeZone(req.auth.userId);
-  if (!timezone) throw createHttpError(401, 'User account no longer exists.');
-  const result = await applicationService.getPrioritizedApplications(req.auth.userId, query, { now: new Date(), timezone });
+  const result = await applicationService.getPrioritizedApplications(req.auth.userId, query, await scoringContext(req.auth.userId));
+  res.status(200).json(result);
+}
+
+// Action Center sections and summary counts.
+async function actions(req, res) {
+  const query = validated(validateActionsQuery(req.query));
+  const result = await applicationService.getActions(req.auth.userId, query, await scoringContext(req.auth.userId));
+  res.status(200).json(result);
+}
+
+// Calendar events for one visible date range.
+async function calendar(req, res) {
+  const range = validated(validateCalendarQuery(req.query));
+  const result = await applicationService.getCalendarEvents(req.auth.userId, range, await scoringContext(req.auth.userId));
   res.status(200).json(result);
 }
 
@@ -58,4 +86,4 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { create, list, priorities, getOne, update, remove };
+module.exports = { create, list, stats, priorities, actions, calendar, getOne, update, remove };

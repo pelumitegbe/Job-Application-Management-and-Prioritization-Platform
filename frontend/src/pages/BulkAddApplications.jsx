@@ -154,7 +154,7 @@ export default function BulkAddApplications() {
         <div className="flex flex-col gap-3">
           <Link
             to="/applications"
-            className="inline-flex w-fit items-center gap-1.5 rounded text-[13px] font-semibold text-ink-muted outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/35"
+            className="inline-flex w-fit items-center gap-1.5 rounded text-[13px] font-semibold text-ink-muted outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/80"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             Back to applications

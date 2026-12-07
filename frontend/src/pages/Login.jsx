@@ -59,7 +59,7 @@ export default function Login() {
       subtitle="Log in to continue managing your applications."
       footer={
         <p>
-          New here? <Link to="/register" className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40">Create an account</Link>
+          New here? <Link to="/register" className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/80">Create an account</Link>
         </p>
       }
     >

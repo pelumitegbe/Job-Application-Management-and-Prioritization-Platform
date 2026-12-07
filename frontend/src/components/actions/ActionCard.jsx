@@ -8,17 +8,17 @@ import { formatDate } from '../../utils/formatters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DATE_TONE = { overdue: 'text-red-700', today: 'text-amber-800', upcoming: 'text-ink', later: 'text-ink', expired: 'text-ink-faint' };
 
-function DateBlock({ date, bucket }) {
+function DateBlock({ date, bucket, className }) {
   const { month, day } = parseYmd(date.slice(0, 10));
   return (
-    <div className={cn('flex flex-col items-start pt-1 leading-none', DATE_TONE[bucket])} aria-hidden="true">
-      <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] opacity-80">{MONTHS[month - 1]}</span>
+    <div className={cn('flex flex-col items-start pt-1 leading-none', DATE_TONE[bucket], className)} aria-hidden="true">
+      <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em]">{MONTHS[month - 1]}</span>
       <span className={cn('figure mt-1 text-[22px] font-semibold', bucket === 'expired' && 'line-through decoration-1')}>{String(day).padStart(2, '0')}</span>
     </div>
   );
 }
 
-const textAction = 'inline-flex h-8 items-center rounded-md px-2 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/35';
+const textAction = 'inline-flex h-8 items-center rounded-md px-2 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/80';
 
 /**
  * One action as an agenda row (Action Center sections and the calendar's day list):
@@ -26,16 +26,24 @@ const textAction = 'inline-flex h-8 items-center rounded-md px-2 text-[13px] fon
  * line, the backend's score and category on the right, and text actions below.
  * Follow-ups can be rescheduled or cleared; deadlines offer View and Edit. An
  * expired deadline says it has passed and offers nothing that implies it can still be met.
+ * `dateOnWideScreens`: in the calendar's day agenda the heading already names the
+ * date, so the date block is left out on small screens (where it only repeats it).
  */
-export default function ActionCard({ action, onView, onEdit, onReschedule, onClear, showExplanation = false }) {
+export default function ActionCard({ action, onView, onEdit, onReschedule, onClear, showExplanation = false, dateOnWideScreens = false }) {
   const { item, type, bucket, date } = action;
   const name = `${item.position} at ${item.company}`;
   const isFollowUp = type === 'followUp';
   const dateLabel = isFollowUp ? (bucket === 'overdue' ? 'Follow-up was due' : 'Follow-up date') : bucket === 'expired' ? 'Deadline was' : 'Deadline';
 
   return (
-    <li className="group grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 border-b border-hairline py-4 last:border-b-0 sm:gap-x-4" data-testid="action-card">
-      <DateBlock date={date} bucket={bucket} />
+    <li
+      className={cn(
+        'group grid gap-x-3 border-b border-hairline py-4 last:border-b-0 sm:gap-x-4',
+        dateOnWideScreens ? 'grid-cols-1 lg:grid-cols-[2.5rem_minmax(0,1fr)]' : 'grid-cols-[2.5rem_minmax(0,1fr)]'
+      )}
+      data-testid="action-card"
+    >
+      <DateBlock date={date} bucket={bucket} className={dateOnWideScreens ? 'hidden lg:flex' : undefined} />
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

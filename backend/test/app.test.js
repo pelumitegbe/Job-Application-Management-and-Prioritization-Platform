@@ -69,9 +69,14 @@ for (const origin of ['http://localhost:5173', 'https://untrusted.example']) {
         'Access-Control-Request-Headers': 'Content-Type' },
     });
     assert.equal(response.status, 204);
-    assert.equal(response.headers.get('access-control-allow-origin'), process.env.FRONTEND_ORIGIN);
-    assert.match(response.headers.get('access-control-allow-methods'), /POST/);
-    assert.match(response.headers.get('access-control-allow-headers'), /content-type/i);
+    if (origin === process.env.FRONTEND_ORIGIN) {
+      assert.equal(response.headers.get('access-control-allow-origin'), origin);
+      assert.match(response.headers.get('access-control-allow-methods'), /POST/);
+      assert.match(response.headers.get('access-control-allow-headers'), /content-type/i);
+    } else {
+      // Milestone 7A.2: an origin outside the allow-list receives no CORS permission at all.
+      assert.equal(response.headers.get('access-control-allow-origin'), null);
+    }
     assert.equal(response.headers.get('access-control-allow-credentials'), null);
   });
 }

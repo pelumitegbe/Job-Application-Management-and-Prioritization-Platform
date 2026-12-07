@@ -17,7 +17,7 @@ export default function SectionHeader({ id, title, note, link }) {
       {link && (
         <Link
           to={link.to}
-          className="group inline-flex shrink-0 items-center gap-1 rounded text-[13px] font-medium text-ink-muted outline-none hover:text-brand focus-visible:text-brand focus-visible:ring-2 focus-visible:ring-brand/40"
+          className="group inline-flex shrink-0 items-center gap-1 rounded text-[13px] font-medium text-ink-muted outline-none hover:text-brand focus-visible:text-brand focus-visible:ring-2 focus-visible:ring-brand/80"
         >
           {link.label}
           <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />

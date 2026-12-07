@@ -62,105 +62,80 @@ export async function deleteApplication(id) {
   notifyApplicationsChanged({ type: 'deleted', id });
 }
 
-// Dashboard statistics need every application, but the backend only offers a
-// paginated list (max 100 per page) and no aggregate endpoint. Pages are fetched
-// one after another (never in parallel) and the loop is capped, so a very large
-// account can't trigger an unbounded number of requests.
-export const STATS_PAGE_SIZE = 100; // backend maximum
-export const STATS_MAX_PAGES = 10; // up to 1,000 applications
+// ---------------------------------------------------------------------------
+// Aggregated read endpoints. The backend computes counts, rankings and action
+// classifications over the user's complete dataset, so the browser never
+// downloads every application to derive them.
+// ---------------------------------------------------------------------------
 
-/**
- * Returns { applications, total, complete }. `total` always comes from the
- * backend's pagination metadata; `complete` is false if the cap was reached
- * before every page was read.
- */
-export async function fetchAllApplications({ signal, pageSize = STATS_PAGE_SIZE, maxPages = STATS_MAX_PAGES } = {}) {
-  const applications = [];
-  let page = 1;
-  let total = 0;
-  let hasNextPage = true;
+const isCount = (n) => Number.isInteger(n) && n >= 0;
 
-  while (hasNextPage && page <= maxPages) {
-    const result = await listApplications({ page, limit: pageSize, signal });
-    applications.push(...result.applications);
-    total = result.pagination.total;
-    hasNextPage = result.pagination.hasNextPage;
-    page += 1;
-  }
-
-  return { applications, total, complete: !hasNextPage };
+//   GET /api/applications/stats -> 200 { stats: { total, inProgress, interviews, offers, byStatus } }
+export async function getApplicationStats({ signal } = {}) {
+  const data = await apiRequest('/api/applications/stats', { signal });
+  const stats = data?.stats;
+  if (!stats || !['total', 'inProgress', 'interviews', 'offers'].every((key) => isCount(stats[key]))) throw unexpectedResponse();
+  return stats;
 }
 
-// ---------------------------------------------------------------------------
-// Priorities: GET /api/applications/priorities?page&limit&includeRejected
-//   -> 200 { applications: [{ ...application, priority }], pagination, scoring }
-// The backend scores and ranks; the frontend never recalculates scores.
-// ---------------------------------------------------------------------------
-
+//   GET /api/applications/priorities?page&limit&includeRejected&category&status
+//     -> 200 { applications: [{ ...application, priority, rank }], pagination, hasApplications, summary, filters, scoring }
+// Ranking happens on the server over every application; filters and pages are
+// applied afterwards, so `rank` is always the global position.
 function isValidPriorityPage(data) {
   return (
     data &&
     Array.isArray(data.applications) &&
     isValidPagination(data.pagination) &&
+    data.summary &&
     data.applications.every((a) => a && a.priority && Number.isInteger(a.priority.score) && typeof a.priority.category === 'string')
   );
 }
 
-export async function getPriorities({ page = 1, limit, includeRejected = false, signal } = {}) {
+export async function getPriorities({ page = 1, limit, includeRejected = false, category, status, signal } = {}) {
   const params = new URLSearchParams({ page: String(page) });
   if (limit) params.set('limit', String(limit));
   if (includeRejected) params.set('includeRejected', 'true');
+  if (category) params.set('category', category);
+  if (status) params.set('status', status);
   const data = await apiRequest(`/api/applications/priorities?${params}`, { signal });
   if (!isValidPriorityPage(data)) throw unexpectedResponse();
   return data;
 }
 
-export const PRIORITIES_PAGE_SIZE = 100; // backend maximum
-export const PRIORITIES_MAX_PAGES = 10; // up to 1,000 ranked applications
+// The server sends each action's application as `application`; components use `item`.
+const toAction = ({ application, ...action }) => ({ ...action, item: application });
+const isValidAction = (a) => a && typeof a.key === 'string' && typeof a.type === 'string' && typeof a.bucket === 'string' && a.application?.priority;
 
-/**
- * The complete ranking (including rejected applications, which the backend
- * always ranks last at score 0), read page by page in the backend's order,
- * sequentially and bounded. Summary cards and filters need the whole ranking;
- * filtering only the current page would give wrong totals.
- * Returns { items, total, complete, referenceDate }; each item gets `rank`
- * (its 1-based position in the backend ranking).
- */
-export async function fetchAllPriorities({ signal, pageSize = PRIORITIES_PAGE_SIZE, maxPages = PRIORITIES_MAX_PAGES } = {}) {
-  // If the scoring date or time zone changes between pages (midnight passed, or
-  // the time zone was changed elsewhere), the pages would mix two rankings:
-  // start again once so every item is scored for the same day.
-  for (let attempt = 0; ; attempt += 1) {
-    const result = await readRanking({ signal, pageSize, maxPages });
-    if (result.consistent || attempt >= 1) return result;
+export const ACTION_SECTIONS = ['overdue', 'today', 'upcoming', 'expired'];
+
+//   GET /api/applications/actions?limit[&section&page]
+//     -> 200 { summary: { overdue, today, upcoming, expired }, sections: { id: { actions, pagination } }, scoring }
+// Without `section`: page 1 of every section. With it: one page of that section.
+export async function getActions({ limit, section, page, signal } = {}) {
+  const params = new URLSearchParams();
+  if (limit) params.set('limit', String(limit));
+  if (section) params.set('section', section);
+  if (section && page) params.set('page', String(page));
+  const query = params.toString();
+  const data = await apiRequest(`/api/applications/actions${query ? `?${query}` : ''}`, { signal });
+  const sections = data?.sections;
+  if (!data?.summary || !sections || !Object.values(sections).every((s) => Array.isArray(s?.actions) && s.actions.every(isValidAction) && isValidPagination(s.pagination))) {
+    throw unexpectedResponse();
   }
+  return {
+    ...data,
+    sections: Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, { ...s, actions: s.actions.map(toAction) }])),
+  };
 }
 
-async function readRanking({ signal, pageSize, maxPages }) {
-  const items = [];
-  let page = 1;
-  let total = 0;
-  let hasNextPage = true;
-  let scoring = null;
-  let consistent = true;
-
-  while (hasNextPage && page <= maxPages) {
-    const data = await getPriorities({ page, limit: pageSize, includeRejected: true, signal });
-    items.push(...data.applications);
-    total = data.pagination.total;
-    hasNextPage = data.pagination.hasNextPage;
-    const pageScoring = data.scoring ?? null;
-    if (scoring && pageScoring && (pageScoring.referenceDate !== scoring.referenceDate || pageScoring.timezone !== scoring.timezone)) consistent = false;
-    scoring = pageScoring ?? scoring;
-    page += 1;
+//   GET /api/applications/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD   (inclusive, at most 92 days)
+//     -> 200 { events: [{ key, type, date, day, daysUntil, bucket, application }], range, hasEvents, scoring }
+export async function getCalendarEvents({ from, to, signal }) {
+  const params = new URLSearchParams({ from, to });
+  const data = await apiRequest(`/api/applications/calendar?${params}`, { signal });
+  if (!data || !Array.isArray(data.events) || !data.events.every((e) => isValidAction(e) && typeof e.day === 'string') || !data.range) {
+    throw unexpectedResponse();
   }
-
-  return {
-    items: items.map((item, index) => ({ ...item, rank: index + 1 })),
-    total,
-    complete: !hasNextPage,
-    referenceDate: scoring?.referenceDate ?? null,
-    timezone: scoring?.timezone ?? null,
-    consistent,
-  };
+  return { ...data, events: data.events.map(toAction) };
 }

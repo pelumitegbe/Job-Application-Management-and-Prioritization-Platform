@@ -66,7 +66,7 @@ export default function Register() {
       subtitle="Start tracking your applications in minutes."
       footer={
         <p>
-          Already have an account? <Link to="/login" className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40">Log in</Link>
+          Already have an account? <Link to="/login" className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/80">Log in</Link>
         </p>
       }
     >

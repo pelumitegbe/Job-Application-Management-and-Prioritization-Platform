@@ -12,7 +12,12 @@ function dayLabel(date, events, isToday) {
     counts[label] = (counts[label] ?? 0) + 1;
   }
   const summary = Object.entries(counts).map(([label, n]) => `${n} ${label}${n === 1 ? '' : 's'}`);
-  return `${formatLongDate(date)}${isToday ? ', today' : ''}${summary.length ? `: ${summary.join(', ')}` : ', no events'}`;
+  // The companies previewed in the cell (and "+N more") are part of the name, so
+  // the visible text is also what speech-input users can say (WCAG 2.5.3).
+  const hidden = events.length - MAX_PREVIEWS;
+  const shown = events.slice(0, MAX_PREVIEWS).map((event) => event.item.company);
+  const names = shown.length ? ` (${shown.join(', ')}${hidden > 0 ? `, +${hidden} more` : ''})` : '';
+  return `${formatLongDate(date)}${isToday ? ', today' : ''}${summary.length ? `: ${summary.join(', ')}${names}` : ', no events'}`;
 }
 
 /** Moves a date by keyboard: arrows (day/week), Home/End (week start/end), PageUp/PageDown (month). */
@@ -76,7 +81,8 @@ export default function MonthGrid({ year, month, today, selected, eventsByDay, o
     <div ref={gridRef} role="grid" aria-labelledby={labelledBy} onKeyDown={handleKeyDown} className="w-full" data-testid="month-grid">
       <div role="row" className="grid grid-cols-7 border-b border-hairline">
         {WEEKDAYS.map((name) => (
-          <div key={name} role="columnheader" aria-label={name} className="py-2.5 pl-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted sm:pl-2">
+          <div key={name} role="columnheader" className="py-2.5 pl-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted sm:pl-2">
+            <span className="sr-only">{name}</span>
             <span className="sm:hidden" aria-hidden="true">
               {name[0]}
             </span>
@@ -104,7 +110,7 @@ export default function MonthGrid({ year, month, today, selected, eventsByDay, o
                   onClick={() => onSelect(cell.date)}
                   className={cn(
                     'flex h-full min-h-14 w-full flex-col items-stretch gap-1 p-1 text-left outline-none transition-colors sm:min-h-[6.75rem] sm:p-1.5',
-                    'hover:bg-black/[0.02] focus-visible:relative focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/35',
+                    'hover:bg-black/[0.02] focus-visible:relative focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/80',
                     !cell.inMonth && 'bg-black/[0.015] text-subtle-foreground',
                     isSelected && 'bg-primary-soft/35 shadow-[inset_0_0_0_2px_var(--primary)] hover:bg-primary-soft/45'
                   )}

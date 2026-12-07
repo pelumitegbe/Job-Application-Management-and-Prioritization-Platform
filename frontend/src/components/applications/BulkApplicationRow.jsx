@@ -72,7 +72,7 @@ export default function BulkApplicationRow({ row, index, disabled, canRemove, on
             onClick={() => onRemove(row.key)}
             disabled={locked || !canRemove}
             aria-label={`Remove application ${number}`}
-            className="inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:ring-3 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:ring-3 focus-visible:ring-ring/80 disabled:pointer-events-none disabled:opacity-40"
           >
             <Trash2 className="size-4" aria-hidden="true" />
           </button>

@@ -9,7 +9,7 @@
 
    Contrast (WCAG AA) on white: ink 17:1, ink-muted 7.4:1, subtle 4.8:1,
    jade 5.3:1 (white on jade 5.3:1). Form-field borders #8c929c are 3.1:1.
-   ink-faint (3.3:1) is used only for decoration and 11px+ semibold labels.
+   ink-faint 5.0:1 (4.6:1 on the rail), so it is also safe for small text.
    -------------------------------------------------------------------------- */
 :root {
   --background: #ffffff; /* application canvas */
@@ -47,12 +47,12 @@
   --radius: 0.625rem;
 
   /* Milestone 7A.1 identity: white editorial canvas, ink type, jade as the only brand accent.
-     Contrast on white: ink 17:1, ink-muted 7.4:1, ink-faint 3.3:1 (decoration and
-     11px+ semibold labels only), brand #0e7c66 5.3:1 (white on brand 5.3:1),
+     Contrast on white: ink 17:1, ink-muted 7.4:1, ink-faint 5.0:1 (4.6:1 on the
+     rail), brand #0e7c66 5.3:1 (white on brand 5.3:1),
      brand-soft-foreground on brand-soft 7.3:1. */
   --ink: #15181e;
   --ink-muted: #4a515e;
-  --ink-faint: #868c98;
+  --ink-faint: #697080; /* 4.96:1 on white, 4.64:1 on the rail (7A.3: was #868c98, 3.3:1) */
   --hairline: #e9ebee;
   --hairline-strong: #d9dce2;
   --canvas: #ffffff; /* page canvas */

@@ -1,0 +1,5 @@
+AFTER lazy routes (initial = index + shared chunk preloaded):
+index 283349 raw / 85472 gz / 74120 br ; shared 149363 / 49658 / 43415
+initial total 432712 raw / 135130 gz / 117535 br  (baseline 504261 / 147948 / 124590)
+route chunks: ActionCenter 7812/2847, Applications 11876/3606, Bulk 12276/4287, Calendar 14372/5093, Priorities 16457/5173, Settings 6455/2412, shared dialogs 9279/3361, small 3.3k
+no >500kB warning

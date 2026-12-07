@@ -3,7 +3,6 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentPath, jsonResponse, mockFetch, readStoredSession, renderApp, storeSession, testUser } from './helpers';
 import {
-  buildCalendarEvents,
   daysInMonth,
   filterEvents,
   groupEventsByDay,
@@ -14,6 +13,8 @@ import {
 import { calendarDateInTimeZone } from '../utils/timezone';
 import { MIDNIGHT_GRACE_MS } from '../hooks/usePriorityAutoRefresh';
 import { notifyApplicationsChanged } from '../services/applicationEvents';
+import { visibleRange } from '../hooks/useCalendarEvents';
+import { readRoutes } from './fakeReadApi';
 
 const originalTz = process.env.TZ;
 afterEach(() => {
@@ -66,7 +67,7 @@ function app(fields) {
   return { id: fields.id ?? `app${seq}`, company: fields.company ?? `Company ${seq}`, position: fields.position ?? `Role ${seq}`, status: 'Applied', ...fields };
 }
 
-function createBackend({ apps = [], timezone = 'America/Chicago', timezoneSource = 'user', pages } = {}) {
+function createBackend({ apps = [], timezone = 'America/Chicago', timezoneSource = 'user' } = {}) {
   const state = { apps: apps.map((a) => ({ ...a })), timezone, timezoneSource, calls: [], patches: [] };
   state.routes = {
     'GET /api/auth/me': () => jsonResponse(200, { user: { ...testUser, timezone: state.timezone, timezoneSource: state.timezoneSource } }),
@@ -76,20 +77,12 @@ function createBackend({ apps = [], timezone = 'America/Chicago', timezoneSource
       return jsonResponse(200, { user: { ...testUser, timezone: state.timezone, timezoneSource: 'user' } });
     },
     'GET /api/applications': () => jsonResponse(200, { applications: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } }),
-    'GET /api/applications/priorities': ({ url }) => {
-      const params = new URL(url).searchParams;
-      const page = Number(params.get('page'));
-      const limit = Number(params.get('limit') || 20);
-      const ref = calendarDateInTimeZone(new Date(), state.timezone);
-      state.calls.push(`priorities ${ref} ${state.timezone} page=${page}`);
-      const eligible = state.apps.filter((a) => params.get('includeRejected') === 'true' || a.status !== 'Rejected').map((a) => scored(a, ref));
-      const total = pages ? pages * limit + 1 : eligible.length;
-      return jsonResponse(200, {
-        applications: pages ? eligible.slice(0, 1).map((a) => ({ ...a, id: `${a.id}-${page}` })) : eligible.slice((page - 1) * limit, page * limit),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: pages ? true : page * limit < total, hasPrevPage: page > 1 },
-        scoring: { formula: 'P = 0.40D + 0.25F + 0.20S + 0.15I', referenceDate: ref, timezone: state.timezone, includeRejected: params.get('includeRejected') === 'true' },
-      });
-    },
+    ...readRoutes({
+      scoredItems: (ref) => state.apps.map((a) => scored(a, ref)),
+      reference: () => calendarDateInTimeZone(new Date(), state.timezone),
+      timezone: () => state.timezone,
+      calls: state.calls,
+    }),
     'GET /api/applications/:id': ({ params }) => {
       const found = state.apps.find((a) => a.id === params.id);
       return found ? jsonResponse(200, { application: found }) : jsonResponse(404, { status: 'error', message: 'Application not found.' });
@@ -168,22 +161,23 @@ describe('calendar utilities', () => {
     expect(shiftMonth({ year: 2026, month: 12 }, 25)).toEqual({ year: 2029, month: 1 });
   });
 
-  test('events: follow-ups for non-rejected, deadlines for Saved only, any distance, two events per app when both', () => {
-    const items = sample().map((a, i) => ({ ...scored(a, '2026-12-01'), rank: i + 1 }));
-    const events = buildCalendarEvents(items);
-    expect(events.map((e) => `${e.item.id}:${e.type}@${e.day}`).sort()).toEqual(
-      [
-        'contoso:followUp@2026-11-30',
-        'initech:deadline@2026-11-29',
-        'later:deadline@2027-01-20',
-        'leap:followUp@2028-02-29',
-        'northwind:deadline@2026-12-04',
-        'northwind:followUp@2026-12-04',
-      ].sort()
-    );
-    expect(filterEvents(events, 'deadline').every((e) => e.type === 'deadline')).toBe(true);
-    expect(filterEvents(events, 'followUp').every((e) => e.type === 'followUp')).toBe(true);
-    expect(groupEventsByDay(events).get('2026-12-04').map((e) => e.type)).toEqual(['deadline', 'followUp']);
+  test('the visible range covers the whole grid, neighbouring months\' days included', () => {
+    expect(visibleRange(2026, 12)).toEqual({ from: '2026-11-29', to: '2027-01-02' });
+    expect(visibleRange(2026, 2)).toEqual({ from: '2026-02-01', to: '2026-02-28' }); // four exact rows
+    expect(visibleRange(2028, 2)).toEqual({ from: '2028-01-30', to: '2028-03-04' }); // leap year
+  });
+
+  test('grouping keeps the server order within a day; filters by type', () => {
+    // Events are built and sorted by the backend (deadline before follow-up on the same day).
+    const events = [
+      { key: 'a:deadline', type: 'deadline', day: '2026-12-04' },
+      { key: 'a:followUp', type: 'followUp', day: '2026-12-04' },
+      { key: 'b:followUp', type: 'followUp', day: '2026-12-05' },
+    ];
+    expect(groupEventsByDay(events).get('2026-12-04').map((e) => e.key)).toEqual(['a:deadline', 'a:followUp']);
+    expect(filterEvents(events, 'deadline').map((e) => e.key)).toEqual(['a:deadline']);
+    expect(filterEvents(events, 'followUp').map((e) => e.key)).toEqual(['a:followUp', 'b:followUp']);
+    expect(filterEvents(events, 'all')).toBe(events);
   });
 });
 
@@ -201,8 +195,9 @@ describe('Calendar page', () => {
     setup(createBackend({ apps: sample() }));
     await screen.findByTestId('month-grid');
     expect(monthLabel()).toBe('December 2026');
-    const headers = within(screen.getByTestId('month-grid')).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label'));
-    expect(headers).toEqual(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
+    // Full weekday names are real (screen-reader-only) text, so the headers are not empty.
+    const headers = within(screen.getByTestId('month-grid')).getAllByRole('columnheader');
+    ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach((name, i) => expect(headers[i]).toHaveAccessibleName(name));
     expect(day('2026-12-01')).toHaveAttribute('aria-current', 'date');
     expect(screen.getAllByRole('button', { current: 'date' })).toHaveLength(1);
     expect(day('2026-11-29')).toHaveAttribute('data-in-month', 'false');
@@ -228,12 +223,12 @@ describe('Calendar page', () => {
     expect(within(screen.getByTestId('day-agenda')).getByRole('heading', { level: 3 })).toHaveTextContent('Monday, November 30, 2026');
   });
 
-  test('previous, next and Today; year boundaries; no extra requests when changing month', async () => {
+  test('previous, next and Today; year boundaries; each month loads its visible range once', async () => {
     pinNow(NOW);
     const backend = createBackend({ apps: sample() });
     const { user } = setup(backend);
     await screen.findByTestId('month-grid');
-    const requests = backend.calls.length;
+    expect(backend.calls).toEqual(['calendar 2026-12-01 America/Chicago from=2026-11-29&to=2027-01-02']);
 
     await user.click(screen.getByRole('button', { name: 'Next month' }));
     expect(monthLabel()).toBe('January 2027');
@@ -245,13 +240,19 @@ describe('Calendar page', () => {
     await user.click(screen.getByRole('button', { name: 'Next month' }));
     expect(monthLabel()).toBe('February 2028');
     expect(day('2028-02-29')).toHaveAttribute('data-in-month', 'true'); // leap day
-    expect(previews('2028-02-29').map((p) => p.textContent)).toEqual(['Leap Co']);
+    await waitFor(() => expect(previews('2028-02-29').map((p) => p.textContent)).toEqual(['Leap Co']));
     expect(day('2028-03-01')).toHaveAttribute('data-in-month', 'false');
+    expect(backend.calls.at(-1)).toBe('calendar 2026-12-01 America/Chicago from=2028-01-30&to=2028-03-04');
+    // Every request is for one month's grid, and no month was requested twice.
+    const ranges = backend.calls.map((c) => c.split(' ')[3]);
+    expect(new Set(ranges).size).toBe(ranges.length);
+    const requests = backend.calls.length;
 
     await user.click(screen.getByRole('button', { name: 'Today' }));
     expect(monthLabel()).toBe('December 2026');
     expect(day('2026-12-01')).toHaveAttribute('aria-current', 'date');
-    expect(backend.calls.length).toBe(requests); // months are navigated locally
+    expect(within(day('2026-12-04')).getAllByTestId('event-preview')).toHaveLength(2);
+    expect(backend.calls.length).toBe(requests); // a month already loaded comes from the cache
   });
 
   test('events: deadline (orange), follow-up (blue), overdue (red), expired (gray), each with its own icon; exclusions', async () => {
@@ -268,7 +269,8 @@ describe('Calendar page', () => {
     expect(dec4[1]).toHaveClass('border-blue-600');
     expect(dec4[0]).toHaveAttribute('title', 'Application deadline: Northwind');
     expect(dec4[0].querySelector('svg')).not.toBeNull();
-    expect(day('2026-12-04')).toHaveAccessibleName('Friday, December 4, 2026: 1 application deadline, 1 follow-up');
+    // The visible company previews are part of the name (WCAG 2.5.3, label in name).
+    expect(day('2026-12-04')).toHaveAccessibleName('Friday, December 4, 2026: 1 application deadline, 1 follow-up (Northwind, Northwind)');
 
     expect(previews('2026-11-30')[0].dataset.kind).toBe('overdueFollowUp');
     expect(previews('2026-11-30')[0]).toHaveClass('border-red-600');
@@ -302,7 +304,7 @@ describe('Calendar page', () => {
     await screen.findByTestId('month-grid');
     expect(previews('2026-12-10')).toHaveLength(2);
     expect(within(day('2026-12-10')).getByTestId('more-events')).toHaveTextContent('+3 more');
-    expect(day('2026-12-10')).toHaveAccessibleName(/2 application deadlines, 3 follow-ups/);
+    expect(day('2026-12-10')).toHaveAccessibleName(/2 application deadlines, 3 follow-ups \(.+, .+, \+3 more\)$/);
 
     await user.click(within(day('2026-12-10')).getByTestId('more-events'));
     expect(agendaCards().map((c) => within(c).getByRole('heading', { level: 4 }).textContent)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
@@ -422,6 +424,41 @@ describe('Calendar page', () => {
     expect(backend.calls.length).toBe(before + 1);
   });
 
+  test('an application change clears the cache: a month seen before is loaded again', async () => {
+    pinNow(NOW);
+    const backend = createBackend({ apps: sample() });
+    const { user } = setup(backend);
+    await screen.findByTestId('month-grid');
+    await user.click(screen.getByRole('button', { name: 'Next month' }));
+    await waitFor(() => expect(backend.calls).toHaveLength(2));
+    await user.click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(backend.calls).toHaveLength(2); // December from the cache
+
+    backend.apps.push(app({ company: 'Janco', status: 'Applied', followUpDate: iso('2027-01-15') }));
+    act(() => notifyApplicationsChanged({ type: 'created' }));
+    await waitFor(() => expect(backend.calls).toHaveLength(3)); // the visible month reloads
+    await user.click(screen.getByRole('button', { name: 'Next month' }));
+    await waitFor(() => expect(previews('2027-01-15').map((p) => p.textContent)).toEqual(['Janco']));
+    expect(backend.calls).toHaveLength(4); // January is fetched again, not served stale
+  });
+
+  test('mobile: short filter labels with full accessible names; the agenda leaves out the repeated date', async () => {
+    pinNow(NOW);
+    const { user } = setup(createBackend({ apps: sample() }));
+    await screen.findByTestId('month-grid');
+    const deadlines = screen.getByRole('radio', { name: /^Application deadlines \(\d+\)$/ });
+    // Sized by the month column (a container query), which is narrow beside the agenda at lg.
+    expect(screen.getByRole('radiogroup', { name: 'Show events' }).closest('section')).toHaveClass('@container');
+    expect(within(deadlines).getByText('Deadlines')).toHaveClass('@md:hidden');
+    expect(within(deadlines).getByText('Application deadlines')).toHaveClass('hidden', '@md:inline');
+    expect(deadlines).toHaveClass('whitespace-nowrap');
+
+    await user.click(day('2026-12-04'));
+    const [card] = within(screen.getByTestId('day-agenda')).getAllByTestId('action-card');
+    expect(card).toHaveClass('grid-cols-1', 'lg:grid-cols-[2.5rem_minmax(0,1fr)]');
+    expect(card.firstElementChild).toHaveClass('hidden', 'lg:flex'); // the date block
+  });
+
   test('changing the time zone reloads and moves "today"', async () => {
     // Nov 30 in Chicago, Dec 1 in Tokyo. The account still uses the UTC default, and the browser suggests Tokyo.
     pinNow('2026-12-01T03:00:00.000Z');
@@ -477,9 +514,9 @@ describe('Calendar page', () => {
     storeSession();
     mockFetch({
       ...backend.routes,
-      'GET /api/applications/priorities': (req) =>
+      'GET /api/applications/calendar': (req) =>
         new Promise((resolve, reject) => {
-          release = () => (fail ? reject(new TypeError('Failed to fetch')) : resolve(backend.routes['GET /api/applications/priorities'](req)));
+          release = () => (fail ? reject(new TypeError('Failed to fetch')) : resolve(backend.routes['GET /api/applications/calendar'](req)));
         }),
     });
     const user = userEvent.setup();
@@ -498,16 +535,23 @@ describe('Calendar page', () => {
   test('an unauthorized response ends the session', async () => {
     const backend = createBackend();
     storeSession();
-    mockFetch({ ...backend.routes, 'GET /api/applications/priorities': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }) });
+    mockFetch({ ...backend.routes, 'GET /api/applications/calendar': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }) });
     renderApp('/calendar');
     await waitFor(() => expect(currentPath()).toBe('/login'));
     expect(readStoredSession()).toBeNull();
   });
 
-  test('the 1,000-application cap is stated when it applies', async () => {
+  test('more than 1,000 applications: every event in the visible range is shown, with no cap notice', async () => {
     pinNow(NOW);
-    setup(createBackend({ apps: [app({ followUpDate: iso('2026-12-03') })], pages: 10 }));
-    expect(await screen.findByTestId('calendar-incomplete')).toHaveTextContent('top 1,000 ranked applications out of 1,001');
+    const many = Array.from({ length: 1200 }, (_, i) => app({ company: `Bulk ${i}`, followUpDate: iso(i % 2 ? '2026-12-10' : '2027-03-10') }));
+    const backend = createBackend({ apps: many });
+    const { user } = setup(backend);
+    await screen.findByTestId('month-grid');
+    expect(backend.calls).toHaveLength(1); // one request for the visible grid
+    expect(screen.getByRole('radio', { name: /All events/ })).toHaveTextContent('(600)');
+    await user.click(day('2026-12-10'));
+    expect(within(screen.getByTestId('day-agenda')).getAllByTestId('action-card')).toHaveLength(600);
+    expect(screen.queryByText(/top 1,000/)).not.toBeInTheDocument();
   });
 
   test('responsive layout: 7-column grid without fixed widths, phone markers, sidebar agenda from lg, mobile nav link', async () => {

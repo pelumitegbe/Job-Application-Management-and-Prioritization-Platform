@@ -4,8 +4,6 @@
 // is "today" comes from the backend's reference date for the user's saved time
 // zone (or the same rule in utils/timezone.js before data has loaded).
 
-import { buildActions } from './actions';
-
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -69,44 +67,26 @@ export function formatLongDate(ymd) {
   return new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-/**
- * Calendar events from the backend ranking, reusing the Action Center rules
- * (buildActions): follow-ups for every non-rejected application, deadlines
- * for Saved applications only, any distance in the future or past. Each event
- * keeps the backend's day count and bucket; `date` is the stored calendar date.
- */
-export function buildCalendarEvents(items) {
-  return buildActions(items).map((action) => ({ ...action, day: action.date.slice(0, 10) }));
-}
-
 export const EVENT_FILTERS = [
-  { value: 'all', label: 'All events' },
-  { value: 'deadline', label: 'Application deadlines' },
-  { value: 'followUp', label: 'Follow-ups' },
+  { value: 'all', label: 'All events', shortLabel: 'All' },
+  { value: 'deadline', label: 'Application deadlines', shortLabel: 'Deadlines' },
+  { value: 'followUp', label: 'Follow-ups', shortLabel: 'Follow-ups' },
 ];
 
 export function filterEvents(events, filter) {
   return filter === 'all' ? events : events.filter((event) => event.type === filter);
 }
 
-// Within a day: overdue and today first, deadlines before follow-ups, then priority rank.
-const BUCKET_ORDER = { overdue: 0, today: 1, upcoming: 2, later: 3, expired: 4 };
-function compareEvents(a, b) {
-  return (
-    BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] ||
-    (a.type === b.type ? 0 : a.type === 'deadline' ? -1 : 1) ||
-    (a.item.rank ?? 0) - (b.item.rank ?? 0)
-  );
-}
-
-/** Map of "YYYY-MM-DD" -> sorted events. */
+/**
+ * Map of "YYYY-MM-DD" -> events, keeping the server's order (by day; within a
+ * day overdue and today first, deadlines before follow-ups, then priority).
+ */
 export function groupEventsByDay(events) {
   const byDay = new Map();
   for (const event of events) {
     if (!byDay.has(event.day)) byDay.set(event.day, []);
     byDay.get(event.day).push(event);
   }
-  for (const list of byDay.values()) list.sort(compareEvents);
   return byDay;
 }
 

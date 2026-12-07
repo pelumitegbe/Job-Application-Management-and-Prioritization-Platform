@@ -18,7 +18,6 @@ import ClearFollowUpDialog from '../components/actions/ClearFollowUpDialog';
 import { useCalendarEvents } from '../hooks/useCalendarEvents';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../context/ToastContext';
-import { PRIORITIES_MAX_PAGES, PRIORITIES_PAGE_SIZE } from '../services/applicationService';
 import { ApiError, NetworkError } from '../services/api';
 import { EVENT_FILTERS, eventsInMonth, filterEvents, formatMonthYear, groupEventsByDay, parseYmd, shiftMonth, toYmd } from '../utils/calendar';
 import { calendarDateInTimeZone } from '../utils/timezone';
@@ -32,19 +31,21 @@ function errorMessage(error) {
 
 /**
  * Monthly calendar of application deadlines (Saved applications) and
- * follow-ups (all non-rejected applications). Data is loaded once for all
- * months; navigation is instant. "Today" is the user's saved time zone's date.
+ * follow-ups (all non-rejected applications). Only the visible grid (the month
+ * plus its neighbouring days) is loaded; months already seen are cached until
+ * the next refresh. "Today" is the user's saved time zone's date.
  */
 export default function Calendar() {
   const { user } = useAuth();
-  const { data, events, error, isLoading, reload } = useCalendarEvents();
   const { showToast } = useToast();
-  // Today: the backend's reference date for the saved time zone (it moves at local midnight).
-  const today = data?.referenceDate ?? calendarDateInTimeZone(new Date(), user?.timezone ?? 'UTC');
   const [view, setView] = useState(() => {
-    const { year, month } = parseYmd(today);
+    const { year, month } = parseYmd(calendarDateInTimeZone(new Date(), user?.timezone ?? 'UTC'));
     return { year, month };
   });
+  const { data, events, error, isLoading, reload } = useCalendarEvents(view);
+  const scoring = data?.scoring;
+  // Today: the backend's reference date for the saved time zone (it moves at local midnight).
+  const today = scoring?.referenceDate ?? calendarDateInTimeZone(new Date(), user?.timezone ?? 'UTC');
   const [selected, setSelected] = useState(today);
   const [filter, setFilter] = useState('all');
   const [initialisedFor, setInitialisedFor] = useState(null);
@@ -52,11 +53,11 @@ export default function Calendar() {
   // Open on the current month in the saved time zone once the data says what today is
   // (and again if the time zone changes); the user's own navigation is kept otherwise.
   // Adjusted during render (not in an effect) so the new "today" and its month appear together.
-  const zone = data?.timezone;
-  if (data?.referenceDate && initialisedFor !== zone) {
-    const { year, month } = parseYmd(data.referenceDate);
-    setView({ year, month });
-    setSelected(data.referenceDate);
+  const zone = scoring?.timezone;
+  if (scoring?.referenceDate && initialisedFor !== zone) {
+    const { year, month } = parseYmd(scoring.referenceDate);
+    if (year !== view.year || month !== view.month) setView({ year, month });
+    setSelected(scoring.referenceDate);
     setInitialisedFor(zone);
   }
 
@@ -69,6 +70,7 @@ export default function Calendar() {
   const filtered = useMemo(() => (events ? filterEvents(events, filter) : []), [events, filter]);
   const eventsByDay = useMemo(() => groupEventsByDay(filtered), [filtered]);
   const monthEvents = useMemo(() => (events ? eventsInMonth(events, view.year, view.month) : []), [events, view]);
+  const rangeLoading = !events && !error; // another month's range is on its way
   const counts = {
     all: monthEvents.length,
     deadline: monthEvents.filter((e) => e.type === 'deadline').length,
@@ -126,7 +128,7 @@ export default function Calendar() {
   } else if (data) {
     body = (
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <section aria-labelledby="month-label" className="min-w-0">
+        <section aria-labelledby="month-label" className="@container min-w-0">
           {/* Toolbar: the month as a heading, quiet navigation on the right */}
           <div className="flex flex-wrap items-end justify-between gap-3 pb-3">
             <h3 id="month-label" className="min-w-0 text-[22px] font-semibold tracking-[-0.025em] text-ink" aria-live="polite" data-testid="month-label">
@@ -146,37 +148,47 @@ export default function Calendar() {
           </div>
 
           {/* Filters (apply to every event of the month, previews and agenda alike) */}
-          <div className="flex flex-col gap-1 border-t border-ink sm:flex-row sm:items-center sm:justify-between">
-            <div role="radiogroup" aria-label="Show events" className="-mb-px flex flex-wrap gap-x-5">
+          {/* Sized by the month column, not the window (it is narrow beside the agenda at lg): short
+              labels keep the tabs on one row; the accessible name is always the full label. */}
+          <div className="flex flex-col gap-1 border-t border-ink @xl:flex-row @xl:items-center @xl:justify-between">
+            <div role="radiogroup" aria-label="Show events" className="-mb-px flex flex-wrap gap-x-4 @md:gap-x-5">
               {EVENT_FILTERS.map((option) => (
                 <button
                   key={option.value}
                   type="button"
                   role="radio"
                   aria-checked={filter === option.value}
+                  aria-label={`${option.label} (${rangeLoading ? 'loading' : counts[option.value]})`}
                   onClick={() => setFilter(option.value)}
                   className={cn(
-                    'border-b-2 py-2.5 text-[13px] font-semibold outline-none transition-colors focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/35',
+                    'whitespace-nowrap border-b-2 py-2.5 text-[13px] font-semibold outline-none transition-colors focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/80',
                     filter === option.value ? 'border-primary text-ink' : 'border-transparent text-ink-muted hover:text-ink'
                   )}
                 >
-                  {option.label} <span className="font-mono text-[12px] font-medium tabular-nums text-ink-muted">({counts[option.value]})</span>
+                  <span className="@md:hidden">{option.shortLabel}</span>
+                  <span className="hidden @md:inline">{option.label}</span>{' '}
+                  <span className="font-mono text-[12px] font-medium tabular-nums text-ink-muted">({rangeLoading ? '–' : counts[option.value]})</span>
                 </button>
               ))}
             </div>
-            <p className="pb-2 text-[12.5px] text-ink-muted sm:pb-0" data-testid="filter-status">
+            <p className="pb-2 text-[12.5px] text-ink-muted @xl:pb-0" data-testid="filter-status">
               Showing {filterLabel ? filterLabel.toLowerCase() : 'all events'} · {formatMonthYear(view.year, view.month)}
             </p>
           </div>
 
-          {events.length === 0 && (
+          {!data.hasEvents && (
             <p className="flex items-start gap-2 border-t border-hairline py-3 text-[13px] text-ink-muted" data-testid="calendar-empty">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               No deadlines or follow-ups yet. Add them to your applications and they&apos;ll appear here.
             </p>
           )}
 
-          <div className="border-t border-hairline">
+          <div className={cn('border-t border-hairline transition-opacity', rangeLoading && 'opacity-60')} aria-busy={rangeLoading || undefined}>
+            {rangeLoading && (
+              <span className="sr-only" role="status">
+                Loading {monthLabel}…
+              </span>
+            )}
             <MonthGrid year={view.year} month={view.month} today={today} selected={selected} eventsByDay={eventsByDay} onSelect={selectDate} labelledBy="month-label" />
           </div>
 
@@ -209,10 +221,10 @@ export default function Calendar() {
           title="Calendar"
           description="Application deadlines and follow-ups by date. Select a day to see and manage its events."
           meta={
-            data?.referenceDate && (
+            scoring?.referenceDate && (
               <p data-testid="calendar-today">
-                Today is <span className="font-semibold text-ink">{formatDate(data.referenceDate)}</span> in{' '}
-                <span className="font-semibold text-ink">{(data.timezone ?? 'UTC').replaceAll('_', ' ')}</span>.{' '}
+                Today is <span className="font-semibold text-ink">{formatDate(scoring.referenceDate)}</span> in{' '}
+                <span className="font-semibold text-ink">{(scoring.timezone ?? 'UTC').replaceAll('_', ' ')}</span>.{' '}
                 <Link to="/settings" className="font-semibold text-primary underline-offset-4 hover:underline">
                   Change time zone
                 </Link>
@@ -221,20 +233,12 @@ export default function Calendar() {
           }
         />
 
-        {data && !data.complete && (
-          <p className="flex items-start gap-2 text-[13px] text-muted-foreground" data-testid="calendar-incomplete">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            The calendar shows events for your top {(PRIORITIES_MAX_PAGES * PRIORITIES_PAGE_SIZE).toLocaleString()} ranked applications out of{' '}
-            {data.total.toLocaleString()}. Lower-ranked applications aren&apos;t included.
-          </p>
-        )}
-
         {body}
       </div>
 
       <RescheduleFollowUpDialog
         application={reschedule.application}
-        today={data?.referenceDate}
+        today={scoring?.referenceDate}
         open={reschedule.open}
         onOpenChange={(open) => setReschedule((r) => ({ ...r, open }))}
         onSaved={(application, date) =>

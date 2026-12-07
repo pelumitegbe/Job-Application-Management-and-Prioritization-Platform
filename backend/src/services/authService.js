@@ -78,7 +78,7 @@ async function getUserById(userId) {
 
 /** Saves the signed-in user's own time zone. Returns the public user, or null if the account no longer exists. */
 async function updateUserTimeZone(userId, timezone) {
-  const user = await User.findByIdAndUpdate(userId, { $set: { timezone } }, { new: true, runValidators: true });
+  const user = await User.findByIdAndUpdate(userId, { $set: { timezone } }, { returnDocument: 'after', runValidators: true });
   return user ? toPublicUser(user) : null;
 }
 

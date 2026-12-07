@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { currentPath, jsonResponse, mockFetch, readStoredSession, renderApp, storeSession, testUser } from './helpers';
-import { fetchAllPriorities } from '../services/applicationService';
-import { filterPriorities, mostRelevantExplanation, summarizePriorities, urgencyIndicators } from '../utils/priorityInsights';
+import { mostRelevantExplanation, urgencyIndicators } from '../utils/priorityInsights';
+import { readRoutes } from './fakeReadApi';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -45,28 +45,14 @@ function makeItem(n, { score = 40, status = 'Applied', deadline = {}, followUp =
   };
 }
 
-/** `ranked` is the backend ranking (already sorted). Rejected are excluded unless includeRejected=true. */
+/** `ranked` is the backend ranking (already sorted, rejected last); see fakeReadApi.js for the endpoints. */
 function createBackend(ranked) {
   const calls = [];
   const routes = {
     'GET /api/auth/me': () => jsonResponse(200, { user: testUser }),
     'GET /api/applications': () =>
       jsonResponse(200, { applications: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } }),
-    'GET /api/applications/priorities': ({ url }) => {
-      const params = new URL(url).searchParams;
-      const page = Number(params.get('page'));
-      const limit = Number(params.get('limit') || 20);
-      const includeRejected = params.get('includeRejected') === 'true';
-      calls.push(`priorities page=${page} limit=${limit}${includeRejected ? ' includeRejected' : ''}`);
-      const eligible = includeRejected ? ranked : ranked.filter((a) => a.status !== 'Rejected');
-      const total = eligible.length;
-      const totalPages = Math.ceil(total / limit);
-      return jsonResponse(200, {
-        applications: eligible.slice((page - 1) * limit, page * limit),
-        pagination: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1 },
-        scoring: { formula: 'P = 0.40D + 0.25F + 0.20S + 0.15I', referenceDate: '2026-11-23', timezone: 'UTC', includeRejected },
-      });
-    },
+    ...readRoutes({ scoredItems: () => ranked, reference: () => '2026-11-23', timezone: () => 'UTC', calls }),
     'GET /api/applications/:id': ({ params }) => {
       calls.push(`get ${params.id}`);
       const item = ranked.find((a) => a.id === params.id);
@@ -190,44 +176,29 @@ describe('Priorities page: summary cards', () => {
     expect(summaryValue('upcomingDeadlines')).toBe('1'); // Saved, 0-7 days; 8 days and non-Saved excluded
   });
 
-  test('the full ranking is read sequentially, 100 at a time, including rejected applications', async () => {
+  test('one small request per view: page, filters and size go to the server, which ranks everything first', async () => {
     const backend = createBackend(rankedItems(150));
-    let inFlight = 0;
-    let maxInFlight = 0;
-    const route = backend.routes['GET /api/applications/priorities'];
-    setup(backend, '/priorities', {
-      'GET /api/applications/priorities': async (request) => {
-        inFlight += 1;
-        maxInFlight = Math.max(maxInFlight, inFlight);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        inFlight -= 1;
-        return route(request);
-      },
-    });
+    const { user } = setup(backend);
     await list();
-    await waitFor(() => expect(summaryValue('actionable')).toBe('150'));
-    expect(backend.calls).toEqual(['priorities page=1 limit=100 includeRejected', 'priorities page=2 limit=100 includeRejected']);
-    expect(maxInFlight).toBe(1);
+    expect(summaryValue('actionable')).toBe('150');
+    expect(backend.calls).toEqual(['priorities 2026-11-23 UTC page=1&limit=10']);
+
+    await user.selectOptions(screen.getByLabelText('Category'), 'Low');
+    await waitFor(() => expect(backend.calls.at(-1)).toBe('priorities 2026-11-23 UTC page=1&limit=10&category=Low'));
+    await user.click(within(screen.getByRole('navigation', { name: 'Pagination' })).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(backend.calls.at(-1)).toBe('priorities 2026-11-23 UTC page=2&limit=10&category=Low'));
+    await user.click(screen.getByRole('checkbox', { name: 'Include rejected' }));
+    await waitFor(() => expect(backend.calls.at(-1)).toBe('priorities 2026-11-23 UTC page=1&limit=10&includeRejected=true&category=Low'));
   });
 
-  test('fetchAllPriorities is bounded and reports an incomplete ranking', async () => {
-    const pages = [];
-    mockFetch({
-      'GET /api/applications/priorities': ({ url }) => {
-        const page = Number(new URL(url).searchParams.get('page'));
-        pages.push(page);
-        return jsonResponse(200, {
-          applications: Array.from({ length: 100 }, (_, i) => makeItem(page * 1000 + i)),
-          pagination: { page, limit: 100, total: 5000, totalPages: 50, hasNextPage: true, hasPrevPage: page > 1 },
-          scoring: { referenceDate: '2026-11-23' },
-        });
-      },
-    });
-    const result = await fetchAllPriorities();
-    expect(pages).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(result).toMatchObject({ total: 5000, complete: false, referenceDate: '2026-11-23' });
-    expect(result.items).toHaveLength(1000);
-    expect(result.items[999].rank).toBe(1000);
+  test('more than 1,000 applications: every one is ranked and reachable, with no cap notice', async () => {
+    const many = Array.from({ length: 1200 }, (_, i) => makeItem(i + 1, { score: Math.max(1, 90 - Math.floor(i / 20)) }));
+    setup(createBackend(many), '/priorities?page=120');
+    await list();
+    await waitFor(() => expect(ranksShown()).toEqual(['#1191', '#1192', '#1193', '#1194', '#1195', '#1196', '#1197', '#1198', '#1199', '#1200']));
+    expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('Showing 1191–1200 of 1200');
+    expect(summaryValue('actionable')).toBe('1200');
+    expect(screen.queryByText(/top 1,000/)).not.toBeInTheDocument();
   });
 
   test('a malformed priorities response is reported as an error', async () => {
@@ -472,7 +443,7 @@ describe('Dashboard: Top priorities', () => {
     expect(within(first).queryByTestId('urgency-follow-up-overdue')).toBeNull();
     // Top priorities: one request without includeRejected (actionable only). The other
     // dashboard requests are the full ranking for the Upcoming actions card.
-    expect(backend.calls.filter((c) => c.includes('limit=5'))).toEqual(['priorities page=1 limit=5']);
+    expect(backend.calls.filter((c) => c.startsWith('priorities'))).toEqual(['priorities 2026-11-23 UTC page=1&limit=5']);
 
     // Existing statistics are still on the dashboard.
     expect(screen.getByRole('region', { name: 'Overview' })).toBeInTheDocument();
@@ -522,11 +493,4 @@ describe('priority insight helpers (no score is recalculated)', () => {
     expect(mostRelevantExplanation(item)).toBe('Follow-up due today.');
   });
 
-  test('summarizePriorities and filterPriorities', () => {
-    const all = [makeItem(1, { score: 80 }), makeItem(2, { score: 55, status: 'Saved' }), makeItem(3, { status: 'Rejected' })];
-    expect(summarizePriorities(all)).toEqual({ actionable: 2, highPriority: 2, overdueFollowUps: 0, upcomingDeadlines: 0 });
-    expect(filterPriorities(all, {}).map((a) => a.id)).toEqual(['app0001', 'app0002']);
-    expect(filterPriorities(all, { includeRejected: true, status: 'Rejected' }).map((a) => a.id)).toEqual(['app0003']);
-    expect(filterPriorities(all, { category: 'High' }).map((a) => a.id)).toEqual(['app0002']);
-  });
 });

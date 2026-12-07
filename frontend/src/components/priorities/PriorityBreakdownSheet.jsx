@@ -34,8 +34,8 @@ function BreakdownBody({ item, onOpenDetails, referenceDate, timezone }) {
         <div className="mt-3 flex items-start gap-3.5">
           <CompanyMonogram name={item.company} />
           <div className="min-w-0">
-            <SheetTitle className="break-words text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink">{item.position}</SheetTitle>
-            <SheetDescription className="break-words text-[14px] text-ink-muted">{item.company}</SheetDescription>
+            <SheetTitle className="[overflow-wrap:anywhere] text-[19px] font-semibold leading-snug tracking-[-0.02em] text-ink">{item.position}</SheetTitle>
+            <SheetDescription className="[overflow-wrap:anywhere] text-[14px] text-ink-muted">{item.company}</SheetDescription>
             <StatusBadge status={item.status} className="mt-1.5" />
           </div>
         </div>

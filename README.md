@@ -64,7 +64,7 @@ job-application-platform/
 │   │   │   ├── illustrations/  # Original SVG illustrations (tracking board, empty-state scenes)
 │   │   │   ├── applications/   # StatusBadge, InterestLevel, ApplicationList, Pagination, ApplicationFormDialog (add/edit), ApplicationDetailsSheet, DeleteApplicationDialog, BulkApplicationRow
 │   │   │   ├── dashboard/      # StatsOverview, RecentApplications
-│   │   │   ├── ui/             # shadcn/ui-style primitives: button, input, textarea, native-select, label, card, badge, alert, dialog, sheet, separator
+│   │   │   ├── ui/             # shadcn/ui-style primitives: button, input, textarea, native-select, label, badge, alert, dialog, sheet
 │   │   │   ├── common/         # App components built on ui/: Button (loading), FormField, TextField, PasswordField, Alert, EmptyState, IconTile, Spinner, Logo
 │   │   │   ├── layout/         # AuthLayout, AppLayout (sidebar + header), SidebarNav, navigation.js
 │   │   │   └── routing/        # ProtectedRoute, GuestRoute
@@ -253,10 +253,12 @@ JavaScript bundle**, so never put secrets there. A variable set in your shell ov
 | `npm test`           | Runs the test suite once (Vitest + React Testing Library, in jsdom) |
 | `npm run test:watch` | Re-runs tests as you edit files |
 | `npm run build`      | Builds the production bundle into `frontend/dist/` |
+| `npm run lint`       | Runs ESLint (`eslint.config.js`); `npm run lint` in `backend/` lints the API |
 | `npm run preview`    | Serves the built `dist/` on http://localhost:5173, to check a build |
 
 `VITE_API_BASE_URL` is read when you run `npm run build`. Set it to the production API
-URL before building for deployment.
+URL before building for deployment. See [docs/deployment.md](docs/deployment.md) for the
+full Vercel, Render and MongoDB Atlas guide.
 
 ### Routes
 
@@ -481,42 +483,30 @@ confirmation dialog (`role="alertdialog"`, not `window.confirm()`):
 
 ### Dashboard statistics
 
-The four statistic cards are computed from the signed-in user's own applications:
+The four statistic cards are counted **by the server** over all of the signed-in
+user's applications (`GET /api/applications/stats`, Milestone 7A.2):
 
 | Statistic | Definition (backend status enum) |
 | --------- | -------------------------------- |
-| Total applications | Every application. Taken from the backend's `pagination.total`, so it's always exact. |
+| Total applications | Every application. |
 | In progress | **Applied + Interviewing**: submitted and still awaiting an outcome. Saved (not yet applied) and Offer/Rejected (outcomes) are excluded. |
 | Interviews | **Interviewing** |
 | Offers | **Offer** |
 
-The definitions live in `src/utils/applicationStats.js` and appear under each value on
-the dashboard.
+The definitions appear under each value on the dashboard (`src/utils/applicationStats.js`)
+and are applied by `getApplicationStats` in `backend/src/services/applicationService.js`.
 
-- **How the data is fetched:** the backend has no aggregate endpoint, so
-  `fetchAllApplications` reads `GET /api/applications?page=N&limit=100` (the
-  backend maximum) **one page after another, never in parallel**, until
-  `hasNextPage` is false. It stops after **10 pages (1,000 applications)** at most.
-- **The same data** feeds the "Recent applications" list: the three newest.
+- **Requests:** one aggregate request plus one 3-item page
+  (`GET /api/applications?page=1&limit=3`) for "Recent applications". The number of
+  applications doesn't change the request count or the response size.
 - **States:**
   - loading placeholders;
   - an error with **Try again**, and no numbers are shown;
   - an empty state with **Add your first application**;
   - **401** ends the session.
-- **Refreshing:** statistics reload when the dashboard opens and after adding an
-  application from it.
-
-**Scalability limitations:**
-- **Cost per dashboard load:** up to 10 sequential requests and 1,000 documents
-  transferred. That's fine for personal use, but it gets slower as the number of
-  applications grows.
-- **Past 1,000 applications,** the total stays exact, but the status counts cover only
-  the 1,000 most recent. The dashboard shows a note when that happens.
-- **Consistency:** pages are read one after another, so an application added or
-  removed during the loop can be counted twice or missed until the next refresh.
-- **The proper fix** is a backend aggregate endpoint, e.g. `GET /api/applications/stats`
-  using a MongoDB `$group` on `{ user, status }`. That was deliberately not added in
-  this milestone, which made no backend changes.
+- **Refreshing:** statistics reload when the dashboard opens and after any application
+  is created, edited or deleted (`services/applicationEvents.js`). Only the newest
+  request may update the cards.
 
 ### Priorities page (`/priorities`)
 
@@ -525,21 +515,19 @@ never recalculates a score:** every number, category, factor and explanation com
 the API's `priority` object. The frontend only chooses labels, colours and which
 explanation to show first (`src/utils/priorityInsights.js`).
 
-**Loading the ranking.** The summary cards and filters need the whole ranking. If they
-worked on one page only, the totals would be wrong. The backend has no category or
-status filters, so the page:
-- reads the complete ranking with `includeRejected=true`, 100 per request (the
-  backend maximum);
-- reads the pages one after another, never in parallel;
-- stops after 10 pages (**up to 1,000 applications**; `fetchAllPriorities` in
-  `src/services/applicationService.js`).
+**Loading the ranking (server-side, Milestone 7A.2).** Each view is one request:
+`GET /api/applications/priorities?page=N&limit=10[&category][&status][&includeRejected=true]`.
+The server scores and ranks **every** application first, then applies the filters and
+cuts the page, so:
+- each item's **rank** is its position in the full ranking, even when filters or paging
+  hide other items (filtering to "Low" can show ranks #684–#693);
+- `pagination` describes the filtered list, and `summary` (the cards below) describes the
+  whole account;
+- `hasApplications` tells an empty account apart from a filter that matches nothing.
 
-If an account has more than that, a note says that counts and filters cover the top
-1,000 only. Items keep the backend's order, and each item's **rank** is its position
-in the full ranking. Ranks therefore stay correct when filters or paging hide other
-items. For example, filtering to "Low" can show ranks #20–#23.
+There is no client-side cap: an account with 1,200 applications can page to rank #1,200.
 
-**Summary cards** count over the whole ranking, never just the visible page:
+**Summary cards** come from the server's `summary` and count over the whole ranking, never just the visible page:
 
 | Card | Counts |
 | ---- | ------ |
@@ -599,7 +587,7 @@ sheet with:
 - **Open application details**, which opens the existing details sheet. From there,
   Edit and Delete reuse the existing dialogs, and the ranking reloads after any change.
 
-**Filters** (all applied to the full ranking, ordered by priority):
+**Filters** (applied by the server to the full ranking, ordered by priority):
 - **Category:** All, Critical, High, Medium, Low or No action.
 - **Status:** All or any status. "Rejected" is only offered when rejected
   applications are included.
@@ -625,8 +613,8 @@ every other page.
 ### Dashboard: Top priorities
 
 The dashboard's ranking card is now live. It makes one request,
-`GET /api/applications/priorities?limit=3`, without `includeRejected`, so it shows the
-top three **actionable** applications. For each one it shows:
+`GET /api/applications/priorities?page=1&limit=5`, without `includeRejected`, so it shows the
+top five **actionable** applications. For each one it shows:
 - the rank, position and company;
 - the score (number and bar) and the category;
 - any warnings, and the most relevant explanation.
@@ -640,9 +628,10 @@ Other details:
 
 ### Priorities UI limitations
 
-- **The 1,000-application cap.** Accounts with more applications get counts and filters
-  over the top 1,000 only, and a note says so. Server-side filtering would need new
-  query parameters on the priorities endpoint.
+- **Ranking cost grows with the account.** Filtering and paging are server-side, but the
+  server still scores every non-rejected application on each request (scores depend on
+  "today", so they can't be stored). See
+  [Performance and scalability](#performance-scalability-and-security-milestone-7a2).
 - **Scores refresh at local midnight, on tab return and on reconnect** (Milestone 5C;
   see [Time zones and automatic refresh](#time-zones-and-automatic-refresh)). The page
   header and the breakdown show the date and time zone the scores were computed for.
@@ -651,15 +640,18 @@ Other details:
 
 ### Action Center (`/actions`)
 
-The Action Center lists follow-ups and application deadlines that need attention. It
-reads the same data as the Priorities page: the complete ranking from
-`GET /api/applications/priorities`, read 100 at a time with the same 1,000-application
-cap. **It adds no scoring of its own.** Each action's day count comes from the
-backend's factor details:
-- `followUp.daysUntil` and `overdue`;
-- `deadline.daysUntil`, `applies` and `expired`.
+The Action Center lists follow-ups and application deadlines that need attention. Since
+Milestone 7A.2 the **server** builds and classifies the actions
+(`GET /api/applications/actions`, rules in `backend/src/services/actionRules.js`). It
+reads only applications that can produce an action (a follow-up or Saved deadline on or
+before the end of the 7-day window, via the `{ user, followUpDate }` and
+`{ user, status, deadline }` indexes) and returns:
+- exact **summary counts** for all four sections, however many applications there are;
+- the first **20 actions of each section**; **Show more** under a section loads its next
+  20 (`?section=overdue&page=2`). Expanded sections are re-read on every refresh.
 
-The backend computes these for "today" in the user's saved time zone.
+Each action's day count is the backend's, computed for "today" in the user's saved time
+zone. The frontend adds no scoring or classification of its own.
 
 **Action classification.** Each application yields at most two actions:
 - a **follow-up action**, if it has a follow-up date and isn't rejected (any status);
@@ -745,8 +737,6 @@ Stale responses are ignored, and there is no polling.
 - a short empty message in each section ("No overdue follow-ups", "Nothing is due
   today", "No expired application deadlines", …).
 
-If an account has more than 1,000 applications, a note says that actions cover only
-the top 1,000 ranked ones.
 
 ### Dashboard: Upcoming actions
 
@@ -760,14 +750,11 @@ Expired deadlines are not included. Each row shows the company and position, the
 action type, the date and an urgency badge. The card has its own loading, empty and
 error-with-retry states and a **View Action Center** link.
 
-Top priorities, the statistics, recent applications and the account card are
-unchanged. The dashboard now makes one more set of requests: the full ranking, for the
-actions.
+It is one request, `GET /api/applications/actions?limit=5` (the summary sentence in
+the dashboard header uses the same response's counts).
 
 ### Action Center limitations
 
-- **The 1,000-application cap** applies, as on the Priorities page, and a note says
-  so. Server-side action filtering would need a new endpoint.
 - **The 7-day window is fixed.** Actions further out appear in the
   [Calendar](#calendar-calendar).
 - **Only follow-up dates can be rescheduled or cleared here.** Deadlines are changed
@@ -782,17 +769,21 @@ actions.
 A monthly calendar of application deadlines and follow-ups.
 
 **Architecture.** The calendar adds no scoring or "days until" logic of its own:
-- **Data:** it reads the same refresh-aware full ranking as the Priorities page and
-  Action Center (`usePriorities`). That is every application, 100 per request, read
-  one after another, with the 1,000-application cap.
-- **Events:** they come from the Action Center's `buildActions`, so the eligibility
-  rules and the backend's day counts are shared.
+- **Data:** `GET /api/applications/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` for the
+  **visible grid only** (the month plus the neighbouring months' days in its first and
+  last weeks; at most 92 days per request). The server builds the events with the same
+  rules as the Action Center and returns them sorted.
+- **Cache:** loaded ranges are kept per time zone (`hooks/useCalendarEvents.js`), so
+  returning to a month already seen makes no request. The cache is cleared by any
+  application change, at local midnight, on tab return or reconnect after the date
+  changed, and on **Try again**; a time zone change misses it (the zone is in the key).
 - **New code:** only the month grid arithmetic (`utils/calendar.js`), which works on
   `YYYY-MM-DD` calendar dates with UTC arithmetic (no daylight saving, so no day can
   shift).
 - **Agenda:** it reuses the Action Center cards and the Reschedule / Clear dialogs,
   plus the existing details sheet, edit form and delete dialog.
-- **Requests:** data is loaded once. Changing month makes **no requests**.
+- **Requests:** one per month you visit (until the cache is cleared). While a new month
+  loads, the grid dims and the filter counts show "–".
 
 **Event eligibility.**
 - **Application deadlines:** Saved applications only. A deadline stops mattering once
@@ -887,21 +878,19 @@ December 15.
 - 401 back to login;
 - a note when there are no deadlines or follow-ups at all (the calendar still works);
 - "No deadlines or follow-ups on this date" for an empty day;
-- a note when the 1,000-application cap applies.
 
 ### Calendar limitations
 
-- **The 1,000-application cap** applies, as on the Priorities page and Action Center,
-  and a note says so.
+- **Very dense months send large responses.** Each event carries its application and
+  priority breakdown (about 1.3 KB). A synthetic month with 2,058 events was 2.7 MB
+  (measured); a realistic month is far smaller. Serving responses compressed (at the
+  host or proxy) or a compact event shape would reduce this.
 - **Month view only.** There are no week or day views, and no drag-and-drop
   rescheduling.
 - **Weeks start on Sunday.** This isn't configurable or locale-based.
 - **Only follow-ups can be rescheduled from the calendar.** Deadlines are changed
   through the edit form.
 - **No external calendar sync** (iCal/Google) and no reminders.
-- **The production bundle** is now just over Vite's 500 kB warning threshold (515 kB,
-  152 kB gzipped). It still builds. Splitting pages with `React.lazy` would remove the
-  warning.
 
 ### Time zones and automatic refresh
 
@@ -1022,8 +1011,13 @@ Request safety:
    server's answer counts.
    - `401`: the token is invalid, expired or the account was deleted. The token is
      removed and you see "Your session is no longer valid".
-   - Server unreachable: you stay logged out with a message, and the token is kept so
-     a later reload can try again.
+   - Server unreachable (no response), temporarily unavailable (502/503/504) or failing
+     (other 5xx, malformed response): the session is **kept** and you are **not** sent to
+     login. Protected pages (and `/`, `/login`, `/register`) show a **Can't reach the
+     server** screen with the reason, **Try again** and **Log out**. It also retries by
+     itself when the browser comes back online or the tab becomes visible (no polling).
+     A stored session that expired in the meantime is discarded on the next retry.
+   - Only a `401` means the credentials are invalid; nothing else logs you out.
    - A stored token past its `expiresAt` is discarded without calling the server.
 5. **Expiry:** a timer logs you out at `expiresAt`, the backend's exact token expiry
    (1 hour after login). Any authenticated request that gets `401` also ends the
@@ -1074,7 +1068,9 @@ Edit `backend/.env` and set:
 | `PORT`        | Port for the API server (default `5001`)      | `5001`                                               |
 | `MONGODB_URI` | MongoDB connection string (**required**)      | `mongodb://127.0.0.1:27017/job_application_platform` |
 | `MONGODB_DB_NAME` | Explicit database name, overriding the URI database | `job_application_platform` |
-| `FRONTEND_ORIGIN` | Allowed browser origin (default shown) | `http://localhost:5173` |
+| `FRONTEND_ORIGIN` | Allowed browser origin(s): one exact origin or a comma-separated list, no wildcard, path or trailing slash. Defaults to `http://localhost:5173` outside production; **required** when `NODE_ENV=production` | `http://localhost:5173` |
+| `NODE_ENV` | Set to `production` when deploying (makes `FRONTEND_ORIGIN` mandatory) | *(unset)* |
+| `TRUST_PROXY` | Number of reverse proxies in front of the API (e.g. `1` behind one load balancer), so rate limits see the real client address. Unset/`0` locally; `true` is refused | *(unset)* |
 | `JWT_SECRET`  | Secret used to sign login tokens (**required**, at least 32 characters) | *(generate one – see below)* |
 | `HTTP_LOGGING` | Optional. `true` or `false` to force HTTP request logging on or off (see [Logging](#logging)) | *(unset)* |
 
@@ -1444,6 +1440,10 @@ under [`GET /api/auth/me`](#get-apiauthme).
 | ------ | ------------------------ | ------------------------------- | ------- |
 | POST   | `/api/applications`      | Create an application           | 201     |
 | GET    | `/api/applications`      | List your applications (paged)  | 200     |
+| GET    | `/api/applications/stats` | Counts by status over all your applications | 200 |
+| GET    | `/api/applications/priorities` | Ranked, filtered, paged priorities | 200 |
+| GET    | `/api/applications/actions` | Action Center sections and counts | 200 |
+| GET    | `/api/applications/calendar` | Deadline and follow-up events in a date range | 200 |
 | GET    | `/api/applications/:id`  | Get one of your applications    | 200     |
 | PATCH  | `/api/applications/:id`  | Update some fields              | 200     |
 | DELETE | `/api/applications/:id`  | Delete one of your applications | 204     |
@@ -1627,6 +1627,38 @@ Errors have the form `{ "status": "error", "message": "..." }`. On `400` respons
   }
 }
 ```
+
+### Aggregated read endpoints (Milestone 7A.2)
+
+These replace the frontend's old "download every page and count in the browser"
+approach. All four are owner-scoped (every query includes the user id from the verified
+token), reject unknown query parameters with `400`, and are registered before `/:id`.
+
+**`GET /api/applications/stats`** → `200 { stats: { total, inProgress, interviews, offers, byStatus } }`.
+One `$group` by status over `{ user }`, answered from the `{ user, status, deadline }`
+index without reading documents. `inProgress` = Applied + Interviewing.
+
+**`GET /api/applications/priorities`** — see [the endpoint](#get-apiapplicationspriorities).
+New in 7A.2: `category` (Critical, High, Medium, Low, No action) and `status` filters
+(`status=Rejected` requires `includeRejected=true`); the response adds `rank` per item,
+`hasApplications`, `summary` (`actionable`, `highPriority`, `overdueFollowUps`,
+`upcomingDeadlines`, over every non-rejected application) and `filters`. Ranking happens
+before filtering and paging. `page` is capped at 100000 and `limit` at 100.
+
+**`GET /api/applications/actions?limit=20[&section=overdue|today|upcoming|expired&page=N]`**
+→ `200 { summary: { overdue, today, upcoming, expired }, sections: { <id>: { actions, pagination } }, scoring }`.
+Without `section`: page 1 of every section; with it: one page of that section (`page`
+is only accepted together with `section`). `limit` defaults to 20, max 100. Each action
+is `{ key, type: 'followUp' | 'deadline', date, daysUntil, bucket, application }`;
+`application` includes its `priority` and omits `notes`.
+
+**`GET /api/applications/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD`** (both required,
+inclusive, `to` ≥ `from`, at most 92 days) →
+`200 { events: [{ key, type, date, day, daysUntil, bucket, application }], range, hasEvents, scoring }`.
+Events are sorted by day, then overdue/today first, deadlines before follow-ups, then
+priority. `hasEvents` says whether the account has any event at all (for the empty
+state). Dates are compared as calendar days, so a date stored with a time of day still
+lands on its day.
 
 ### Testing in Postman
 
@@ -1980,6 +2012,54 @@ malformed-JSON and 404 messages; every existing field was kept):
 - **Never echoed back:** submitted values (including passwords), parser details and
   query strings.
 
+## Performance, scalability and security (Milestone 7A.2)
+
+The full write-up, with measurements, is in
+[docs/architecture.md](docs/architecture.md). In short:
+
+- **Server-side aggregation.** The dashboard, Priorities, Action Center and Calendar no
+  longer download every application (they used to read up to 10 × 100 records and stop
+  at 1,000). Counts, rankings, action classification and calendar ranges are computed
+  by the API over the full dataset; the browser receives one small page.
+- **Measured (10,000-application test account, isolated test database):** dashboard
+  22 requests / 1.8 MB / 15.2 s → 4 data requests / 36 KB / 0.45 s; Priorities 10
+  requests / 8.6 s → 1 request / 14 KB / 0.33 s. Every count is now exact past 1,000.
+- **Indexes:** `{ user, createdAt, _id }` (list, ranking), `{ user, followUpDate }` and
+  `{ user, status, deadline }` (action/calendar date windows; covered stats).
+- **Bundle:** route-level `React.lazy` for every page except login, register and the
+  dashboard. Initial JavaScript 504 KB → 433 KB raw (148 → 135 KB gzip); the
+  over-500 kB build warning is gone.
+- **Security:** Helmet headers, an exact-origin CORS list, a 100 KB JSON body limit, login
+  and registration rate limits (per account and per address), explicit `TRUST_PROXY`,
+  and production configuration checks. See [docs/architecture.md](docs/architecture.md#6-security).
+- **Outages:** reloading a protected page while the API is down keeps the session and
+  shows a recovery screen instead of the login page (see
+  [How authentication works](#how-authentication-works)).
+- **Linting:** `npm run lint` in `frontend/` and `backend/`.
+
+## Production readiness (Milestone 7A.3)
+
+- **Deployment guide:** [docs/deployment.md](docs/deployment.md) covers MongoDB Atlas,
+  Render (API) and Vercel (frontend), environment variables, order of operations, a
+  smoke test, troubleshooting and rollback. Steps that need you are marked **[manual]**.
+- **Vercel configuration:** `frontend/vercel.json` (SPA rewrite to `index.html`,
+  long-lived caching for hashed assets, `nosniff`, `X-Frame-Options: DENY`,
+  `strict-origin-when-cross-origin`).
+- **Node versions:** both `package.json` files declare `engines` (backend
+  `>=20.19.0`, frontend `^20.19.0 || >=22.12.0`), matching Mongoose 9 and Vite 8.
+- **Accessibility:** an axe-core audit (WCAG 2.0/2.1/2.2 A and AA rules) plus keyboard
+  checks on every page, dialog and sheet at 320–1440 px. Fixes: focus rings raised to
+  80% opacity (WCAG 1.4.11), `--ink-faint` darkened to meet 4.5:1 text contrast,
+  low-contrast month labels, calendar column headers, a missing screen-reader separator,
+  and long text wrapping in sheets and lists. This is not a claim of full WCAG
+  conformance; see the remaining finding in [docs/deployment.md](docs/deployment.md).
+- **Performance methodology and raw results:** [docs/performance/](docs/performance/README.md).
+
+**Note for existing development databases.** An interim index from this milestone,
+`user_1_deadline_1`, was created by the running dev server and is no longer declared.
+It is harmless but unused; to remove it, run in `mongosh` against your development
+database: `db.jobapplications.dropIndex("user_1_deadline_1")`.
+
 ## Automated tests
 
 ### Backend tests
@@ -2169,8 +2249,9 @@ needed: `fetch` is replaced with a mock that answers like the real API.
   - the score shown as text plus a bar of matching width;
   - category names and colours;
   - warnings, including an overdue follow-up on a Medium item;
-  - summary cards over every backend page, not just the visible page;
-  - sequential 100-per-request fetching, the 10-page cap, and a malformed response;
+  - summary cards from the server's `summary`, not the visible page;
+  - one request per view with page, filters and size sent to the server; more than
+    1,000 applications paged to rank #1,200 with no cap notice; a malformed response;
   - the breakdown: factor scores, weights, contributions, total, explanations,
     formula, the rejected override, and opening the existing details sheet;
   - category and status filters across all pages, Include rejected, URL filters and
@@ -2179,9 +2260,11 @@ needed: `fetch` is replaced with a mock that answers like the real API.
   - loading, empty, filtered-empty, 500 with retry, and 401 back to login;
   - the route requiring authentication;
   - responsive classes and the mobile navigation link;
-  - dashboard Top priorities: one `limit=3` request, the fields, the link, and error
+  - dashboard Top priorities: one `limit=5` request, the fields, the link, and error
     with retry;
   - the insight helpers.
+- The read endpoints are faked by `src/test/fakeReadApi.js`, which follows the backend
+  contracts (rank → filter → page, action sections, calendar ranges).
 - `bulkCreate.test.jsx` (16 tests) covers bulk entry:
   - opening it from the Applications page;
   - three numbered rows with defaults;
@@ -2217,10 +2300,10 @@ needed: `fetch` is replaced with a mock that answers like the real API.
     - the empty state;
     - 404, network failure and 401;
   - statistics:
-    - the category definitions;
-    - real counts;
-    - every page fetched **sequentially** (at most one request in flight);
-    - the 10-page cap;
+    - real counts from `GET /api/applications/stats`;
+    - more than 1,000 applications: one aggregate request and one 3-item page, exact
+      counts, no cap notice;
+    - a refresh after an application changes elsewhere;
     - empty state, error with retry, and 401;
   - focus returning to the button that opened each dialog.
 - `applications.test.jsx` (30 tests):
@@ -2239,7 +2322,11 @@ needed: `fetch` is replaced with a mock that answers like the real API.
 - `authFlow.test.jsx`:
   - protected and guest route redirects, and the not-found page;
   - session initialization through `/api/auth/me` (valid token, 401, deleted
-    account, expired session, server unreachable);
+    account, expired session);
+  - outages: the recovery screen instead of a redirect, the session kept, Try again,
+    automatic retry when back online, Log out, 500/502/503 kept apart from 401, and a
+    session that expired during the outage;
+  - lazy-loaded pages showing the app-shell fallback;
   - logout;
   - automatic logout at `expiresAt`;
   - a dashboard shell with no fake data;
@@ -2249,6 +2336,12 @@ needed: `fetch` is replaced with a mock that answers like the real API.
 
 These run against a real MongoDB server:
 
+- `test/integration/aggregates.integration.test.js` inserts **1,200 applications** for
+  one user (plus another user's data) and checks `/stats`, `/priorities` (totals, first
+  and last ranks, a category filter with global ranks, the summary), `/actions` counts
+  and `/calendar` ranges against an independent brute-force calculation, owner
+  isolation, and that the date-window query uses the `user_1_followUpDate_1` and
+  `user_1_status_1_deadline_1` indexes.
 - `test/integration/auth.integration.test.js` runs register → login → `me` → delete,
   and checks that the database rejects concurrent duplicate registrations.
 - `test/integration/applications.integration.test.js` runs the full CRUD lifecycle
@@ -2302,7 +2395,7 @@ TEST_MONGODB_URI="$(node -e "process.stdout.write(require('dotenv').parse(requir
 
 Don't paste the connection string anywhere it could be recorded.
 
-CORS permits browser access from `FRONTEND_ORIGIN` only, with no credential
-support. A disallowed origin receives a nonmatching allow-origin header, so the
-browser blocks response access. CORS is a browser policy, not authentication;
+CORS permits browser access from the origins listed in `FRONTEND_ORIGIN` only, with
+no credential support. A disallowed origin receives no `Access-Control-Allow-Origin`
+header, so the browser blocks response access. CORS is a browser policy, not authentication;
 clients such as curl can still access the API without an Origin header.

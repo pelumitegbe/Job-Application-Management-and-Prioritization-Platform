@@ -53,7 +53,7 @@ export default function Dashboard() {
   const [formOpen, setFormOpen] = useState(false);
   const stats = useApplicationStats();
   const top = useTopPriorities(5);
-  const actions = useActionCenter();
+  const actions = useActionCenter({ limit: 5 });
   const upcoming = actions.classified ? dashboardActions(actions.classified, 5) : [];
   const firstName = user?.name?.split(/\s+/)[0] || 'there';
   // Rows in the lists open the existing details sheet; Edit and Delete reuse the existing dialogs.
@@ -64,7 +64,7 @@ export default function Dashboard() {
   function handleChanged(verb) {
     return (application) => {
       showToast({ title: `Application ${verb}`, description: `${application.position} at ${application.company} was ${verb}.` });
-      stats.reload(); // priorities and actions refresh themselves on application changes
+      // Statistics, priorities and actions refresh themselves on application changes (services/applicationEvents.js).
     };
   }
   function handleMissing() {
@@ -78,12 +78,11 @@ export default function Dashboard() {
       description: `${application.position} at ${application.company} was saved.`,
       action: { label: 'View applications', to: '/applications' },
     });
-    stats.reload(); // statistics include the new application
-    // Top priorities refresh themselves on application changes (services/applicationEvents.js).
+    // Statistics, priorities and actions refresh themselves on application changes (services/applicationEvents.js).
   }
 
-  const today = top.data?.scoring?.referenceDate ?? actions.data?.referenceDate ?? calendarDateInTimeZone(new Date(), user?.timezone ?? 'UTC');
-  const zone = (top.data?.scoring?.timezone ?? actions.data?.timezone ?? user?.timezone ?? 'UTC').replaceAll('_', ' ');
+  const today = top.data?.scoring?.referenceDate ?? actions.data?.scoring?.referenceDate ?? calendarDateInTimeZone(new Date(), user?.timezone ?? 'UTC');
+  const zone = (top.data?.scoring?.timezone ?? actions.data?.scoring?.timezone ?? user?.timezone ?? 'UTC').replaceAll('_', ' ');
 
   return (
     <AppLayout title="Dashboard" canvas="plain">
@@ -108,7 +107,7 @@ export default function Dashboard() {
             </Button>
             <Link
               to="/applications"
-              className="group inline-flex h-10 items-center gap-1.5 rounded text-[13.5px] font-semibold text-ink outline-none underline-offset-4 hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="group inline-flex h-10 items-center gap-1.5 rounded text-[13.5px] font-semibold text-ink outline-none underline-offset-4 hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/80"
             >
               View applications
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -117,7 +116,7 @@ export default function Dashboard() {
         </section>
 
         {/* Real statistics from the user's applications */}
-        <StatsOverview stats={stats.stats} complete={stats.complete} isLoading={stats.isLoading} error={stats.error} onRetry={stats.reload} />
+        <StatsOverview stats={stats.stats} isLoading={stats.isLoading} error={stats.error} onRetry={stats.reload} />
 
         {/* Asymmetric middle: the ranked ledger (wider) beside the dated agenda */}
         <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-x-14">

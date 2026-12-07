@@ -536,6 +536,11 @@ describe('Dashboard integration', () => {
           const limit = Number(params.get('limit'));
           return pageResponse(stored.slice((page - 1) * limit, page * limit), { page, limit, total: stored.length });
         },
+        // Server-side counts over every stored application (GET /api/applications/stats).
+        'GET /api/applications/stats': () => {
+          const count = (...statuses) => stored.filter((a) => statuses.includes(a.status)).length;
+          return jsonResponse(200, { stats: { total: stored.length, inProgress: count('Applied', 'Interviewing'), interviews: count('Interviewing'), offers: count('Offer'), byStatus: {} } });
+        },
       },
       '/dashboard'
     );
@@ -552,7 +557,7 @@ describe('Dashboard integration', () => {
     expect(await within(toastRegion).findByText('Application added')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('stat-total')).toHaveTextContent('Total applications2'));
     expect(screen.getByTestId('stat-interviews')).toHaveTextContent('Interviews1');
-    expect(listCalls(fetchMock).length).toBeGreaterThanOrEqual(2);
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes('/api/applications/stats')).length).toBeGreaterThanOrEqual(2);
 
     await user.click(within(toastRegion).getByRole('link', { name: 'View applications' }));
     await waitFor(() => expect(currentPath()).toBe('/applications'));

@@ -18,7 +18,7 @@ function DetailRow({ label, children, wide = false }) {
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
       <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-[14px] text-ink">{children}</dd>
+      <dd className="mt-1 min-w-0 text-[14px] text-ink [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -55,7 +55,7 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
         }
       });
     return () => controller.abort();
-  }, [open, applicationId, reloadToken]); // onMissing is a notification callback only
+  }, [open, applicationId, reloadToken]); // eslint-disable-line react-hooks/exhaustive-deps -- onMissing is a notification callback only
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -83,7 +83,7 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
             </header>
 
             <div className="flex-1 overflow-y-auto px-6 py-6">
-              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
                 <DetailRow label="Status">
                   <StatusBadge status={application.status} />
                 </DetailRow>
@@ -102,7 +102,7 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
                       href={application.jobUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex max-w-full items-center gap-1.5 break-all font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:rounded focus-visible:ring-3 focus-visible:ring-ring/45"
+                      className="inline-flex max-w-full items-center gap-1.5 break-all font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:rounded focus-visible:ring-3 focus-visible:ring-ring/80"
                     >
                       <span className="break-all">{application.jobUrl}</span>
                       <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
@@ -116,7 +116,7 @@ export default function ApplicationDetailsSheet({ applicationId, open, onOpenCha
                 <DetailRow label="Deadline">{formatDate(application.deadline) || NOT_SET}</DetailRow>
                 <DetailRow label="Follow-up date">{formatDate(application.followUpDate) || NOT_SET}</DetailRow>
                 <DetailRow label="Notes" wide>
-                  {application.notes ? <p className="whitespace-pre-wrap break-words rounded-md bg-surface px-3.5 py-3 leading-relaxed">{application.notes}</p> : NOT_SET}
+                  {application.notes ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-surface px-3.5 py-3 leading-relaxed">{application.notes}</p> : NOT_SET}
                 </DetailRow>
               </dl>
 

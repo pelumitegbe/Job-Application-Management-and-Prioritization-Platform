@@ -62,30 +62,3 @@ export function mostRelevantExplanation(application) {
   if (deadline.applies && deadline.expired) return deadline.explanation;
   return stage.explanation;
 }
-
-/**
- * Summary cards, counted over the full ranking (non-rejected only):
- *   actionable          every non-rejected application
- *   highPriority        category High or Critical
- *   overdueFollowUps    followUp.overdue
- *   upcomingDeadlines   Saved with an applicable deadline 0–7 calendar days away
- */
-export function summarizePriorities(items) {
-  const actionable = items.filter((a) => a.status !== 'Rejected');
-  return {
-    actionable: actionable.length,
-    highPriority: actionable.filter((a) => a.priority.category === 'High' || a.priority.category === 'Critical').length,
-    overdueFollowUps: actionable.filter((a) => a.priority.factors.followUp.overdue).length,
-    upcomingDeadlines: actionable.filter((a) => {
-      const d = a.priority.factors.deadline;
-      return a.status === 'Saved' && d.applies && !d.expired && d.daysUntil !== null && d.daysUntil <= 7;
-    }).length,
-  };
-}
-
-/** Client-side filters over the full ranking; ranks stay global. */
-export function filterPriorities(items, { category = '', status = '', includeRejected = false } = {}) {
-  return items.filter(
-    (a) => (includeRejected || a.status !== 'Rejected') && (!category || a.priority.category === category) && (!status || a.status === status)
-  );
-}

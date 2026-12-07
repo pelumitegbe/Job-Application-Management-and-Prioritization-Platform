@@ -1,0 +1,6 @@
+--- BEFORE new indexes (10000 applications) indexes: _id_, user_1_createdAt_-1__id_-1
+list page 1 (20)                     returned=   20 keys=    20 docs=    20 ms=   0  LIMIT < FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+priorities: all non-rejected         returned= 7779 keys= 10000 docs= 10000 ms=  25  PROJECTION_SIMPLE < FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+actions: due within 7 days or past   returned= 2264 keys= 10000 docs= 10000 ms=  24  FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+calendar: 6-week range               returned= 2298 keys= 10000 docs= 10000 ms=  26  FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+stats: $group by status              returned=    5 keys= 10000 docs= 10000 ms=  17  project < project < group < project < nlj

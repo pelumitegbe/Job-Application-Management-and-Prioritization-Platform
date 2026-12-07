@@ -5,7 +5,8 @@ import { jsonResponse, mockFetch, renderApp, storeSession, testUser } from './he
 import { calendarDateInTimeZone, detectBrowserTimeZone, isValidTimeZone, listTimeZones, nextLocalMidnight } from '../utils/timezone';
 import { MIDNIGHT_GRACE_MS, usePriorityAutoRefresh } from '../hooks/usePriorityAutoRefresh';
 import { notifyApplicationsChanged, onApplicationsChanged } from '../services/applicationEvents';
-import { createApplication, deleteApplication, fetchAllPriorities, updateApplication } from '../services/applicationService';
+import { createApplication, deleteApplication, updateApplication } from '../services/applicationService';
+import { readRoutes } from './fakeReadApi';
 import { formatDate } from '../utils/formatters';
 import { toDateInputValue } from '../utils/applicationForm';
 
@@ -48,17 +49,6 @@ function makeItem(n, { score = 40, status = 'Applied', followUp = {}, deadline =
 
 function createBackend({ user = { ...testUser, timezone: 'America/Chicago', timezoneSource: 'user' }, items = [makeItem(1)] } = {}) {
   const state = { user: { ...user }, items, calls: [], patches: [] };
-  const priorities = ({ url }) => {
-    const params = new URL(url).searchParams;
-    const limit = Number(params.get('limit') || 20);
-    const referenceDate = calendarDateInTimeZone(new Date(), state.user.timezone);
-    state.calls.push(`priorities ${referenceDate} ${state.user.timezone} limit=${limit}`);
-    return jsonResponse(200, {
-      applications: state.items.slice(0, limit),
-      pagination: { page: 1, limit, total: state.items.length, totalPages: 1, hasNextPage: false, hasPrevPage: false },
-      scoring: { formula: 'P = 0.40D + 0.25F + 0.20S + 0.15I', referenceDate, timezone: state.user.timezone, includeRejected: params.get('includeRejected') === 'true' },
-    });
-  };
   state.routes = {
     'GET /api/auth/me': () => jsonResponse(200, { user: state.user }),
     'PATCH /api/auth/me': ({ body }) => {
@@ -68,7 +58,12 @@ function createBackend({ user = { ...testUser, timezone: 'America/Chicago', time
       return jsonResponse(200, { user: state.user });
     },
     'GET /api/applications': () => jsonResponse(200, { applications: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } }),
-    'GET /api/applications/priorities': priorities,
+    ...readRoutes({
+      scoredItems: () => state.items,
+      reference: () => calendarDateInTimeZone(new Date(), state.user.timezone),
+      timezone: () => state.user.timezone,
+      calls: state.calls,
+    }),
   };
   return state;
 }
@@ -256,10 +251,10 @@ describe('automatic refresh in the app', () => {
     renderApp('/priorities');
     await flush();
     expect(screen.getByTestId('scoring-date')).toHaveTextContent('Scored for Nov 23, 2026 in America/Chicago');
-    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago limit=100']);
+    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago page=1&limit=10']);
 
     await flush(30_000 + MIDNIGHT_GRACE_MS);
-    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago limit=100', 'priorities 2026-11-24 America/Chicago limit=100']);
+    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago page=1&limit=10', 'priorities 2026-11-24 America/Chicago page=1&limit=10']);
     expect(screen.getByTestId('scoring-date')).toHaveTextContent('Scored for Nov 24, 2026');
 
     // No polling: nothing more happens during the day.
@@ -298,15 +293,17 @@ describe('automatic refresh in the app', () => {
     expect(card).toHaveTextContent('Follow-up is due today.');
 
     await flush(10_000 + MIDNIGHT_GRACE_MS);
-    const topCalls = () => backend.calls.filter((c) => c.endsWith('limit=5'));
-    expect(topCalls()).toEqual(['priorities 2026-11-23 Asia/Dhaka limit=5', 'priorities 2026-11-24 Asia/Dhaka limit=5']);
+    const topCalls = () => backend.calls.filter((c) => c.startsWith('priorities'));
+    expect(topCalls()).toEqual(['priorities 2026-11-23 Asia/Dhaka page=1&limit=5', 'priorities 2026-11-24 Asia/Dhaka page=1&limit=5']);
     expect(screen.getByTestId('dashboard-date')).toHaveTextContent('Tuesday, November 24, 2026 · Asia/Dhaka');
     expect(within(card).getByTestId('top-priority-explanation')).toHaveTextContent('Follow-up is overdue by 1 day.');
     expect(within(card).getByTestId('top-priority-explanation')).toHaveClass('text-red-700');
 
     await flush(6 * HOUR);
     expect(topCalls()).toHaveLength(2); // no loop, no polling
-    expect(backend.calls).toHaveLength(4); // plus the Upcoming actions ranking: once before and once after midnight
+    // Upcoming actions also reload once at midnight; statistics don't depend on the date.
+    expect(backend.calls.filter((c) => c.startsWith('actions'))).toHaveLength(2);
+    expect(backend.calls.filter((c) => c.startsWith('stats'))).toHaveLength(1);
   });
 
   test('leaving the page stops its midnight timer and listeners (no requests after unmount)', async () => {
@@ -342,7 +339,7 @@ describe('automatic refresh in the app', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('online'));
     await flush();
-    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago limit=100', 'priorities 2026-11-24 America/Chicago limit=100']);
+    expect(backend.calls).toEqual(['priorities 2026-11-23 America/Chicago page=1&limit=10', 'priorities 2026-11-24 America/Chicago page=1&limit=10']);
   });
 
   test('reconnecting retries a load that failed while offline', async () => {
@@ -438,26 +435,6 @@ describe('automatic refresh in the app', () => {
     expect(screen.getByText('Role 2')).toBeInTheDocument();
     expect(screen.queryByText('Role 1')).not.toBeInTheDocument();
   });
-
-  test('fetchAllPriorities restarts once if midnight passes between pages', async () => {
-    const dates = ['2026-11-23', '2026-11-24', '2026-11-24', '2026-11-24'];
-    let call = 0;
-    mockFetch({
-      'GET /api/applications/priorities': ({ url }) => {
-        const page = Number(new URL(url).searchParams.get('page'));
-        const referenceDate = dates[call++];
-        return jsonResponse(200, {
-          applications: [makeItem(page)],
-          pagination: { page, limit: 100, total: 2, totalPages: 2, hasNextPage: page < 2, hasPrevPage: page > 1 },
-          scoring: { referenceDate, timezone: 'UTC' },
-        });
-      },
-    });
-    const result = await fetchAllPriorities();
-    expect(call).toBe(4);
-    expect(result).toMatchObject({ referenceDate: '2026-11-24', timezone: 'UTC', consistent: true });
-    expect(result.items.map((i) => i.rank)).toEqual([1, 2]);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -534,15 +511,15 @@ describe('time zone preference', () => {
 
     const banner = await screen.findByTestId('timezone-suggestion');
     expect(banner).toHaveTextContent('Your browser is set to America/Chicago');
-    const topCalls = () => backend.calls.filter((c) => c.endsWith('limit=5'));
-    await waitFor(() => expect(topCalls()).toEqual([`priorities ${calendarDateInTimeZone(new Date(), 'UTC')} UTC limit=5`]));
+    const topCalls = () => backend.calls.filter((c) => c.startsWith('priorities'));
+    await waitFor(() => expect(topCalls()).toEqual([`priorities ${calendarDateInTimeZone(new Date(), 'UTC')} UTC page=1&limit=5`]));
     expect(backend.patches).toEqual([]);
 
     await user.click(within(banner).getByRole('button', { name: 'Use America/Chicago' }));
     await waitFor(() => expect(backend.patches).toEqual([{ timezone: 'America/Chicago' }]));
     await waitFor(() => expect(screen.queryByTestId('timezone-suggestion')).not.toBeInTheDocument());
     // The dashboard's Top priorities are recalculated with the new time zone.
-    await waitFor(() => expect(topCalls().at(-1)).toMatch(/America\/Chicago limit=5$/));
+    await waitFor(() => expect(topCalls().at(-1)).toMatch(/America\/Chicago page=1&limit=5$/));
     expect(topCalls()).toHaveLength(2);
     await waitFor(() => expect(screen.getByTestId('dashboard-date')).toHaveTextContent('America/Chicago'));
   });

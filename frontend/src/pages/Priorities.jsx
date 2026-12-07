@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Info, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import AppLayout from '../components/layout/AppLayout';
 import Alert from '../components/common/Alert';
 import Button from '../components/common/Button';
@@ -17,9 +17,8 @@ import PriorityBreakdownSheet from '../components/priorities/PriorityBreakdownSh
 import { usePriorities } from '../hooks/usePriorities';
 import { useToast } from '../context/ToastContext';
 import { APPLICATION_STATUSES } from '../constants/applications';
-import { PRIORITIES_MAX_PAGES, PRIORITIES_PAGE_SIZE } from '../services/applicationService';
 import { ApiError, NetworkError } from '../services/api';
-import { filterPriorities, PRIORITY_CATEGORIES, summarizePriorities } from '../utils/priorityInsights';
+import { PRIORITY_CATEGORIES } from '../utils/priorityInsights';
 import { formatDate } from '../utils/formatters';
 
 export const PRIORITY_LIST_PAGE_SIZE = 10;
@@ -65,26 +64,19 @@ function LoadingSkeleton() {
 export default function Priorities() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = readFilters(searchParams);
-  const { data, error, isLoading, reload } = usePriorities();
+  // Filtering and paging happen on the server, after every application has been ranked.
+  const { data, error, isLoading, reload } = usePriorities({ ...filters, limit: PRIORITY_LIST_PAGE_SIZE });
   const { showToast } = useToast();
   const [breakdown, setBreakdown] = useState({ open: false, item: null });
   const [details, setDetails] = useState({ open: false, id: null });
   const [edit, setEdit] = useState({ open: false, id: null });
   const [removal, setRemoval] = useState({ open: false, application: null });
 
-  const items = data?.items;
-  const summary = useMemo(() => (items ? summarizePriorities(items) : null), [items]);
-  const filtered = useMemo(
-    () => (items ? filterPriorities(items, filters) : []),
-    [items, filters.category, filters.status, filters.includeRejected] // filters is rebuilt each render; depend on its values
-  );
-
-  // Client-side pages over the filtered full ranking, in the shape the Pagination component expects.
-  const total = filtered.length;
-  const totalPages = Math.ceil(total / PRIORITY_LIST_PAGE_SIZE);
-  const page = Math.min(filters.page, Math.max(totalPages, 1));
-  const pageItems = filtered.slice((page - 1) * PRIORITY_LIST_PAGE_SIZE, page * PRIORITY_LIST_PAGE_SIZE);
-  const pagination = { page, limit: PRIORITY_LIST_PAGE_SIZE, total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1 };
+  const pageItems = data?.applications ?? [];
+  const pagination = data?.pagination;
+  const scoring = data?.scoring;
+  // The last page that exists for these filters (1 when nothing matches).
+  const lastPage = Math.max(pagination?.totalPages ?? 1, 1);
 
   function updateParams({ category = filters.category, status = filters.status, includeRejected = filters.includeRejected, page: nextPage = 1 }) {
     const next = {};
@@ -95,10 +87,10 @@ export default function Priorities() {
     setSearchParams(next);
   }
 
-  // A ?page= past the end (e.g. after a delete) is corrected in the URL too.
+  // A ?page= past the end (e.g. after a delete) moves to the last page that exists.
   useEffect(() => {
-    if (data && filters.page !== page) updateParams({ page });
-  }, [data, filters.page, page]); // updateParams only wraps setSearchParams
+    if (data && !isLoading && filters.page > lastPage) updateParams({ page: lastPage });
+  }, [data, isLoading, filters.page, lastPage]); // eslint-disable-line react-hooks/exhaustive-deps -- updateParams only wraps setSearchParams
 
   const openBreakdown = (item) => setBreakdown({ open: true, item });
   const openDetails = (item) => {
@@ -143,7 +135,7 @@ export default function Priorities() {
         </Button>
       </div>
     );
-  } else if (data && data.items.length === 0) {
+  } else if (data && !data.hasApplications) {
     content = (
       <div className="border-y border-hairline">
         <EmptyState title="No applications to prioritise">
@@ -156,6 +148,8 @@ export default function Priorities() {
       <div className="space-y-4">
         {pageItems.length > 0 ? (
           <PriorityList items={pageItems} onSelect={openBreakdown} busy={isLoading} />
+        ) : pagination.total > 0 ? (
+          <LoadingSkeleton /> /* a page past the end: moving to the last page */
         ) : (
           <div className="border-y border-hairline px-6 py-10 text-center" data-testid="priorities-filtered-empty">
             <p className="font-semibold text-ink">No applications match these filters</p>
@@ -175,10 +169,10 @@ export default function Priorities() {
           title="Priorities"
           description="Your applications ranked by deadline urgency, follow-up urgency, stage and interest. Select one to see how its score is made."
           meta={
-            data?.referenceDate && (
+            scoring?.referenceDate && (
               <p data-testid="scoring-date">
-                Scored for <span className="font-semibold text-ink">{formatDate(data.referenceDate)}</span> in{' '}
-                <span className="font-semibold text-ink">{(data.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
+                Scored for <span className="font-semibold text-ink">{formatDate(scoring.referenceDate)}</span> in{' '}
+                <span className="font-semibold text-ink">{(scoring.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
                 <Link to="/settings" className="font-semibold text-primary underline-offset-4 hover:underline">
                   Change time zone
                 </Link>
@@ -187,16 +181,9 @@ export default function Priorities() {
           }
         />
 
-        {!(error && !authError) && <PrioritySummary summary={summary} isLoading={isLoading && !data} />}
+        {!(error && !authError) && <PrioritySummary summary={data?.summary ?? null} isLoading={isLoading && !data} />}
 
-        {data && !data.complete && (
-          <p className="flex items-start gap-2 text-[13px] text-muted-foreground" data-testid="priorities-incomplete">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Showing the top {(PRIORITIES_MAX_PAGES * PRIORITIES_PAGE_SIZE).toLocaleString()} of {data.total.toLocaleString()} ranked applications. Counts and filters cover those only.
-          </p>
-        )}
-
-        {data && data.items.length > 0 && (
+        {data && data.hasApplications && (
           <PriorityFilters
             filters={filters}
             disabled={isLoading}
@@ -212,8 +199,8 @@ export default function Priorities() {
         open={breakdown.open}
         onOpenChange={(open) => setBreakdown((b) => ({ ...b, open }))}
         onOpenDetails={openDetails}
-        referenceDate={data?.referenceDate}
-        timezone={data?.timezone}
+        referenceDate={scoring?.referenceDate}
+        timezone={scoring?.timezone}
       />
       <ApplicationDetailsSheet
         open={details.open}

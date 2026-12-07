@@ -90,9 +90,22 @@ const jobApplicationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Supports the owner-scoped list query: { user } sorted by newest first.
-// Single-document lookups use { _id, user }, which the default _id index serves.
+// Indexes, each matched to a real query (see README "Database indexes"):
+//
+// Owner-scoped list, newest first ({ user } sorted by createdAt, _id) and the
+// priority ranking ({ user, status != Rejected }, which must read every
+// application anyway). Single-document lookups use { _id, user }, which the
+// default _id index serves.
 jobApplicationSchema.index({ user: 1, createdAt: -1, _id: -1 });
+// Action Center and calendar: each branch of their $or uses one of these, so
+// only applications with a date in the window are read:
+//   { followUpDate in window }            -> { user, followUpDate }
+//   { status: 'Saved', deadline in window } -> { user, status, deadline } (exact bounds:
+//                                            submitted applications are never read)
+// The second also answers the dashboard statistics ($match { user } + $group by
+// status) from the index alone, without reading any document.
+jobApplicationSchema.index({ user: 1, followUpDate: 1 });
+jobApplicationSchema.index({ user: 1, status: 1, deadline: 1 });
 
 jobApplicationSchema.set('toJSON', {
   transform: (doc, ret) => {

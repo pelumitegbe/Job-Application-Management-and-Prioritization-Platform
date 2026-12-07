@@ -4,7 +4,11 @@
 // e.g. "5" is not accepted as an interestLevel and 1700000000 is not a date.
 
 const { APPLICATION_STATUSES, LIMITS, isHttpUrl } = require('../models/JobApplication');
+const { CATEGORIES } = require('../services/priorityScoring');
+const { ACTION_SECTIONS } = require('../services/actionRules');
 const { createIssues } = require('./validationIssues');
+
+const PRIORITY_CATEGORIES = CATEGORIES.map(({ name }) => name);
 
 // Fields a client may set. Everything else is rejected.
 const REQUIRED_STRING_FIELDS = ['company', 'position'];
@@ -22,7 +26,8 @@ const EDITABLE_FIELDS = [
 // Server-managed fields, rejected with a specific message.
 const PROTECTED_FIELDS = ['user', '_id', 'id', 'createdAt', 'updatedAt', '__v'];
 
-const PAGINATION = { defaultPage: 1, defaultLimit: 20, maxLimit: 100 };
+// maxPage bounds the database skip (page × limit) far beyond any real account.
+const PAGINATION = { defaultPage: 1, defaultLimit: 20, maxLimit: 100, maxPage: 100000 };
 
 // "2026-11-30" or a full ISO 8601 date-time with a time zone,
 // e.g. "2026-11-30T17:00:00Z" or "2026-11-30T17:00:00.000-05:00".
@@ -200,7 +205,9 @@ function validatePagination(query, { extraParams = [] } = {}) {
 
   const page = readPositiveInt('page', PAGINATION.defaultPage);
   const limit = readPositiveInt('limit', PAGINATION.defaultLimit);
-  if (page !== null && !Number.isSafeInteger(page)) issues.add('page', 'page is too large.');
+  if (page !== null && (!Number.isSafeInteger(page) || page > PAGINATION.maxPage)) {
+    issues.add('page', `page must be at most ${PAGINATION.maxPage}.`);
+  }
   if (limit !== null && limit > PAGINATION.maxLimit) {
     issues.add('limit', `limit must be at most ${PAGINATION.maxLimit}.`);
   }
@@ -211,11 +218,32 @@ function validatePagination(query, { extraParams = [] } = {}) {
 
 const BOOLEAN_VALUES = { true: true, false: false };
 
-/** GET /api/applications/priorities: ?page, ?limit and ?includeRejected=true|false. */
+/** Adds a pagination result's problems to `issues`. */
+function mergeIssues(issues, result) {
+  for (const [field, message] of Object.entries(result.fieldErrors)) issues.add(field, message);
+}
+
+/** Reads an optional string parameter that must be one of `allowed` (exact match). Returns null when absent. */
+function readEnum(query, name, allowed, issues) {
+  const raw = query?.[name];
+  if (raw === undefined) return null;
+  if (typeof raw !== 'string' || !allowed.includes(raw)) {
+    issues.add(name, `${name} must be one of: ${allowed.join(', ')}.`);
+    return null;
+  }
+  return raw;
+}
+
+/**
+ * GET /api/applications/priorities:
+ *   ?page, ?limit, ?includeRejected=true|false,
+ *   ?category=Critical|High|Medium|Low|No action, ?status=<application status>.
+ * status=Rejected requires includeRejected=true (rejected applications are excluded otherwise).
+ */
 function validatePriorityQuery(query) {
-  const pagination = validatePagination(query, { extraParams: ['includeRejected'] });
-  const errors = [...pagination.errors];
-  const fieldErrors = { ...pagination.fieldErrors };
+  const issues = createIssues();
+  const pagination = validatePagination(query, { extraParams: ['includeRejected', 'category', 'status'] });
+  mergeIssues(issues, pagination);
 
   let includeRejected = false;
   const raw = query?.includeRejected;
@@ -223,18 +251,82 @@ function validatePriorityQuery(query) {
     if (typeof raw === 'string' && Object.hasOwn(BOOLEAN_VALUES, raw)) {
       includeRejected = BOOLEAN_VALUES[raw];
     } else {
-      const message = 'includeRejected must be true or false.';
-      errors.push(message);
-      fieldErrors.includeRejected = message;
+      issues.add('includeRejected', 'includeRejected must be true or false.');
     }
   }
 
-  return { errors, fieldErrors, value: errors.length ? null : { ...pagination.value, includeRejected } };
+  const category = readEnum(query, 'category', PRIORITY_CATEGORIES, issues);
+  const status = readEnum(query, 'status', APPLICATION_STATUSES, issues);
+  if (status === 'Rejected' && !includeRejected) {
+    issues.add('status', 'status=Rejected requires includeRejected=true.');
+  }
+
+  const { errors, fieldErrors } = issues;
+  return { errors, fieldErrors, value: errors.length ? null : { ...pagination.value, includeRejected, category, status } };
+}
+
+const ACTIONS_PAGINATION = { defaultLimit: 20, maxLimit: 100 };
+
+/**
+ * GET /api/applications/actions: ?limit (per section, default 20, max 100),
+ * ?section=overdue|today|upcoming|expired and ?page (only together with section).
+ */
+function validateActionsQuery(query) {
+  const issues = createIssues();
+  const pagination = validatePagination({ ...query, limit: query?.limit ?? String(ACTIONS_PAGINATION.defaultLimit) }, { extraParams: ['section'] });
+  mergeIssues(issues, pagination);
+  const section = readEnum(query, 'section', ACTION_SECTIONS, issues);
+  if (query?.page !== undefined && !section && !issues.fieldErrors.section) {
+    issues.add('page', 'page can only be used together with section.');
+  }
+  const { errors, fieldErrors } = issues;
+  return { errors, fieldErrors, value: errors.length ? null : { ...pagination.value, section } };
+}
+
+// A 6-week month grid needs 42 days; anything up to about three months is allowed.
+const CALENDAR_MAX_RANGE_DAYS = 92;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** GET /api/applications/calendar: ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, both required). */
+function validateCalendarQuery(query) {
+  const issues = createIssues();
+  for (const key of Object.keys(query || {})) {
+    if (key !== 'from' && key !== 'to') issues.add(key, `Unknown query parameter: ${key}.`);
+  }
+  const read = (name) => {
+    const raw = query?.[name];
+    if (raw === undefined) return issues.add(name, `${name} is required (YYYY-MM-DD).`), null;
+    const date = typeof raw === 'string' && DATE_ONLY_PATTERN.test(raw) ? parseIsoDate(raw) : null;
+    if (!date) issues.add(name, `${name} must be a valid date in YYYY-MM-DD format.`);
+    return date;
+  };
+  const from = read('from');
+  const to = read('to');
+  if (from && to) {
+    const days = Math.round((to - from) / 86400000) + 1;
+    if (days < 1) issues.add('to', 'to must be on or after from.');
+    else if (days > CALENDAR_MAX_RANGE_DAYS) issues.add('to', `The range must be at most ${CALENDAR_MAX_RANGE_DAYS} days.`);
+  }
+  const { errors, fieldErrors } = issues;
+  return { errors, fieldErrors, value: errors.length ? null : { from, to } };
+}
+
+/** For endpoints that take no query parameters (e.g. /stats). */
+function validateNoQuery(query) {
+  const issues = createIssues();
+  for (const key of Object.keys(query || {})) issues.add(key, `Unknown query parameter: ${key}.`);
+  const { errors, fieldErrors } = issues;
+  return { errors, fieldErrors, value: errors.length ? null : {} };
 }
 
 module.exports = {
   validateCreateApplication,
   validatePriorityQuery,
+  validateActionsQuery,
+  validateCalendarQuery,
+  validateNoQuery,
+  CALENDAR_MAX_RANGE_DAYS,
+  ACTIONS_PAGINATION,
   validateUpdateApplication,
   validateObjectId,
   validatePagination,

@@ -1,6 +1,6 @@
 const express = require('express');
 const authenticate = require('../middleware/authenticate');
-const { create, list, priorities, getOne, update, remove } = require('../controllers/applicationController');
+const { create, list, stats, priorities, actions, calendar, getOne, update, remove } = require('../controllers/applicationController');
 
 const router = express.Router();
 
@@ -9,8 +9,11 @@ router.use(authenticate);
 
 router.post('/', create);
 router.get('/', list);
-// Static path registered before '/:id' so "priorities" is never treated as an id.
+// Static paths are registered before '/:id' so e.g. "stats" is never treated as an id.
+router.get('/stats', stats);
 router.get('/priorities', priorities);
+router.get('/actions', actions);
+router.get('/calendar', calendar);
 router.get('/:id', getOne);
 router.patch('/:id', update);
 router.delete('/:id', remove);

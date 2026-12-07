@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Info, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import AppLayout from '../components/layout/AppLayout';
 import Alert from '../components/common/Alert';
 import Button from '../components/common/Button';
@@ -15,7 +15,6 @@ import RescheduleFollowUpDialog from '../components/actions/RescheduleFollowUpDi
 import ClearFollowUpDialog from '../components/actions/ClearFollowUpDialog';
 import { useActionCenter } from '../hooks/useActionCenter';
 import { useToast } from '../context/ToastContext';
-import { PRIORITIES_MAX_PAGES, PRIORITIES_PAGE_SIZE } from '../services/applicationService';
 import { ApiError, NetworkError } from '../services/api';
 import { ACTION_WINDOW_DAYS } from '../utils/actions';
 import { formatDate } from '../utils/formatters';
@@ -69,11 +68,13 @@ const SECTIONS = [
 
 /**
  * Action Center: overdue follow-ups, things due today, the coming week, and
- * missed application deadlines, all classified from the backend's priority
- * data for "today" in the user's saved time zone.
+ * missed application deadlines, classified by the backend (GET
+ * /api/applications/actions) for "today" in the user's saved time zone. Summary
+ * counts cover every action; each section shows 20 at a time with "Show more".
  */
 export default function ActionCenter() {
-  const { data, classified, error, isLoading, reload } = useActionCenter();
+  const { data, classified, error, isLoading, reload, showMore } = useActionCenter();
+  const scoring = data?.scoring;
   const { showToast } = useToast();
   const [details, setDetails] = useState({ open: false, id: null });
   const [edit, setEdit] = useState({ open: false, id: null });
@@ -136,7 +137,16 @@ export default function ActionCenter() {
     content = (
       <div className="flex flex-col gap-10">
         {SECTIONS.map((section) => (
-          <ActionSection key={section.id} {...section} actions={classified[section.id]} handlers={handlers} />
+          <ActionSection
+            key={section.id}
+            {...section}
+            actions={classified[section.id]}
+            total={classified.pagination[section.id].total}
+            hasMore={classified.pagination[section.id].hasMore}
+            onShowMore={() => showMore(section.id)}
+            busy={isLoading}
+            handlers={handlers}
+          />
         ))}
       </div>
     );
@@ -150,10 +160,10 @@ export default function ActionCenter() {
           title="Action Center"
           description="Follow-ups and application deadlines that need attention, from overdue to the week ahead."
           meta={
-            data?.referenceDate && (
+            scoring?.referenceDate && (
               <p data-testid="actions-date">
-                Today is <span className="font-semibold text-ink">{formatDate(data.referenceDate)}</span> in{' '}
-                <span className="font-semibold text-ink">{(data.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
+                Today is <span className="font-semibold text-ink">{formatDate(scoring.referenceDate)}</span> in{' '}
+                <span className="font-semibold text-ink">{(scoring.timezone ?? 'UTC').replaceAll('_', ' ')}</span>. Updates automatically at midnight.{' '}
                 <Link to="/settings" className="font-semibold text-primary underline-offset-4 hover:underline">
                   Change time zone
                 </Link>
@@ -164,20 +174,12 @@ export default function ActionCenter() {
 
         {!(error && !authError) && <ActionSummary summary={classified?.summary} isLoading={isLoading && !data} />}
 
-        {data && !data.complete && (
-          <p className="flex items-start gap-2 text-[13px] text-muted-foreground" data-testid="actions-incomplete">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Actions cover your top {(PRIORITIES_MAX_PAGES * PRIORITIES_PAGE_SIZE).toLocaleString()} ranked applications out of{' '}
-            {data.total.toLocaleString()}. Lower-ranked applications aren&apos;t included.
-          </p>
-        )}
-
         {content}
       </div>
 
       <RescheduleFollowUpDialog
         application={reschedule.application}
-        today={data?.referenceDate}
+        today={scoring?.referenceDate}
         open={reschedule.open}
         onOpenChange={(open) => setReschedule((r) => ({ ...r, open }))}
         onSaved={(application, date) =>

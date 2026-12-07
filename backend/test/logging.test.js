@@ -212,7 +212,7 @@ describe('HTTP request logging (Morgan dev format)', () => {
     ];
 
     const comparableHeaders = (res) =>
-      Object.fromEntries([...res.headers].filter(([name]) => !['date', 'keep-alive', 'connection'].includes(name)));
+      Object.fromEntries([...res.headers].filter(([name]) => !['date', 'keep-alive', 'connection', 'ratelimit', 'ratelimit-policy'].includes(name)));
 
     for (const [method, path, options] of requests) {
       const withLogs = await call(logged, method, path, options);

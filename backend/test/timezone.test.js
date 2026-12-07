@@ -14,6 +14,7 @@ process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 const User = require('../src/models/User');
 const JobApplication = require('../src/models/JobApplication');
 const { signAccessToken } = require('../src/services/tokenService');
+const { installMemoryApplications } = require('./support/memoryApplications');
 const { rankApplications, scoreApplication } = require('../src/services/priorityScoring');
 const { normalizeTimeZone, calendarDateInTimeZone, referenceDateFor, effectiveTimeZone } = require('../src/utils/timezone');
 const { validateProfileUpdate } = require('../src/validators/authValidators');
@@ -254,10 +255,7 @@ describe('HTTP: time zone preference and priorities', () => {
       Object.assign(doc, update.$set);
       return doc;
     });
-    mock.method(JobApplication, 'find', async (filter) => {
-      if (!filter || filter.user === undefined) throw new Error('Unscoped query');
-      return applications.filter((doc) => String(doc.user) === String(filter.user) && (!filter.status || doc.status !== filter.status.$ne));
-    });
+    installMemoryApplications({ JobApplication, mock, store: applications, queries: [] });
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     baseUrl = `http://127.0.0.1:${server.address().port}`;

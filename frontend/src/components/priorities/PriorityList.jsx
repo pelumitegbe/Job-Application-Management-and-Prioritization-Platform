@@ -25,7 +25,7 @@ export default function PriorityList({ items, onSelect, busy }) {
             className={cn(
               'group relative grid grid-cols-[1.75rem_2.25rem_minmax(0,1fr)_auto] items-start gap-x-3 border-b border-hairline py-4 sm:gap-x-4',
               'md:grid-cols-[2rem_2.25rem_minmax(0,1fr)_8.5rem]',
-              'has-[button:focus-visible]:rounded-sm has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/35'
+              'has-[button:focus-visible]:rounded-sm has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/80'
             )}
           >
             <span className="absolute inset-y-4 -left-3 w-[2px] rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100 group-has-[button:focus-visible]:opacity-100" aria-hidden="true" />
@@ -36,7 +36,7 @@ export default function PriorityList({ items, onSelect, busy }) {
             <CompanyMonogram name={item.company} className="mt-0.5" />
 
             <div className="min-w-0">
-              <h4 className="min-w-0 text-[15px] font-semibold tracking-[-0.015em] text-ink">
+              <h4 className="min-w-0 text-[15px] font-semibold tracking-[-0.015em] text-ink [overflow-wrap:anywhere]">
                 <button
                   type="button"
                   onClick={() => onSelect(item)}

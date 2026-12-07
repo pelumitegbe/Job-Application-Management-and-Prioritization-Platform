@@ -23,7 +23,7 @@ export default function Settings() {
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-muted">The details you signed up with.</p>
           </div>
-          <dl className="grid gap-x-8 gap-y-4 text-[13.5px] sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-x-8 gap-y-4 text-[13.5px] [overflow-wrap:anywhere] sm:grid-cols-3">
             <div className="min-w-0">
               <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">Name</dt>
               <dd className="mt-1 truncate font-semibold text-ink">{user?.name}</dd>

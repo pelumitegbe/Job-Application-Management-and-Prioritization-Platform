@@ -37,7 +37,7 @@ function DialogContentInner({ className, children, closeLabel = 'Close', onClose
         >
           {children}
           <DialogPrimitive.Close
-            className="absolute right-3.5 top-3.5 inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/35"
+            className="absolute right-3.5 top-3.5 inline-flex size-9 items-center justify-center rounded-md text-ink-muted outline-none transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/80"
             aria-label={closeLabel}
           >
             <X className="size-4" aria-hidden="true" />

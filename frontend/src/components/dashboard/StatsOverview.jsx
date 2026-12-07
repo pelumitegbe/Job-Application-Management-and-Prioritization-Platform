@@ -1,8 +1,7 @@
-import { Info, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import Button from '../common/Button';
 import StatBand from '../common/StatBand';
 import { STAT_DEFINITIONS } from '../../utils/applicationStats';
-import { STATS_MAX_PAGES, STATS_PAGE_SIZE } from '../../services/applicationService';
 
 const STATS = [
   { key: 'total', label: 'Total applications' },
@@ -12,11 +11,11 @@ const STATS = [
 ];
 
 /**
- * Four figures from the user's real applications as one ledger band: large dark
+ * Four figures counted by the server over all of the user's applications as one ledger band: large dark
  * numbers, clear labels, thin rules above and below, thin vertical separators.
  * No icons, colours or containers.
  */
-export default function StatsOverview({ stats, complete, isLoading, error, onRetry }) {
+export default function StatsOverview({ stats, isLoading, error, onRetry }) {
   return (
     <section aria-labelledby="overview-heading" aria-busy={isLoading || undefined}>
       <h3 id="overview-heading" className="sr-only">
@@ -40,12 +39,6 @@ export default function StatsOverview({ stats, complete, isLoading, error, onRet
             isLoading={isLoading || !stats}
             items={STATS.map(({ key, label }) => ({ key, label, value: stats?.[key], hint: STAT_DEFINITIONS[key], testId: `stat-${key}` }))}
           />
-          {!isLoading && stats && !complete && (
-            <p className="mt-3 flex items-start gap-2 text-[12.5px] text-ink-muted">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              Total is exact. Status counts cover your {(STATS_MAX_PAGES * STATS_PAGE_SIZE).toLocaleString()} most recent applications.
-            </p>
-          )}
         </>
       )}
     </section>

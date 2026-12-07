@@ -80,7 +80,7 @@ export default function ApplicationFormDialog({ open, onOpenChange, applicationI
       });
     return () => controller.abort();
     // onMissing is a notification callback; reloading on its identity change is not wanted.
-  }, [open, isEdit, applicationId, reloadToken]);
+  }, [open, isEdit, applicationId, reloadToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function setField(name, value) {
     setValues((current) => ({ ...current, [name]: value }));

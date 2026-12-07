@@ -14,7 +14,7 @@ function Row({ item, rank, onSelect }) {
       className={cn(
         'group relative grid grid-cols-[1.25rem_2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3.5 sm:gap-x-4',
         'border-b border-hairline last:border-b-0',
-        'has-[button:focus-visible]:rounded-sm has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-brand/40'
+        'has-[button:focus-visible]:rounded-sm has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-brand/80'
       )}
       data-testid="top-priority"
     >

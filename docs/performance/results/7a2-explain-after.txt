@@ -1,0 +1,12 @@
+--- AFTER final indexes (10000 applications) indexes: _id_, user_1_createdAt_-1__id_-1, user_1_followUpDate_1, user_1_status_1_deadline_1
+list page 1 (20)                     returned=   20 keys=    20 docs=    20 ms=   1  LIMIT < FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+priorities: all non-rejected         returned= 7779 keys=  7780 docs=  7779 ms=  20  PROJECTION_SIMPLE < FETCH < IXSCAN(user_1_status_1_deadline_1)
+actions: due within 7 days or past   returned= 2264 keys=  2913 docs=  2714 ms=   7  FETCH < OR < IXSCAN(user_1_followUpDate_1) < IXSCAN(user_1_status_1_deadline_1)
+calendar: 6-week range               returned= 2298 keys=  2924 docs=  2807 ms=   8  FETCH < OR < IXSCAN(user_1_followUpDate_1) < IXSCAN(user_1_status_1_deadline_1)
+stats: $group by status              returned=    5 keys= 10000 docs=     0 ms=   8  project < project < group < project < ixseek(user_1_status_1_deadline_1)
+--- AFTER final indexes (1500 applications) indexes: _id_, user_1_createdAt_-1__id_-1, user_1_followUpDate_1, user_1_status_1_deadline_1
+list page 1 (20)                     returned=   20 keys=    20 docs=    20 ms=   0  LIMIT < FETCH < IXSCAN(user_1_createdAt_-1__id_-1)
+priorities: all non-rejected         returned= 1169 keys=  1171 docs=  1169 ms=   3  PROJECTION_SIMPLE < FETCH < IXSCAN(user_1_status_1_deadline_1)
+actions: due within 7 days or past   returned=  338 keys=   427 docs=   404 ms=   2  FETCH < OR < IXSCAN(user_1_followUpDate_1) < IXSCAN(user_1_status_1_deadline_1)
+calendar: 6-week range               returned=  333 keys=   425 docs=   410 ms=   2  FETCH < OR < IXSCAN(user_1_followUpDate_1) < IXSCAN(user_1_status_1_deadline_1)
+stats: $group by status              returned=    5 keys=  1500 docs=     0 ms=   2  project < project < group < project < ixseek(user_1_status_1_deadline_1)

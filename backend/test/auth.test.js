@@ -14,7 +14,13 @@ process.env.FRONTEND_ORIGIN = 'http://localhost:5173';
 process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 
 const User = require('../src/models/User');
-const app = require('../src/app');
+const { createApp } = require('../src/app');
+const { RATE_LIMITS } = require('../src/config/security');
+
+// This suite sends far more registrations from one address than a real client
+// would (one per validation case), so the registration limit is raised here.
+// The rate limits themselves are tested in rateLimiting.test.js.
+const app = createApp({ rateLimits: { ...RATE_LIMITS, register: { windowMs: 60_000, limit: 1000 } } });
 
 // ---------------------------------------------------------------------------
 // In-memory replacement for the users collection

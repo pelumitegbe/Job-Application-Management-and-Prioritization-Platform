@@ -70,7 +70,7 @@ export default function Applications() {
     if (!data || isFetching) return;
     const { totalPages } = data.pagination;
     if (data.applications.length === 0 && totalPages > 0 && page > totalPages) goToPage(totalPages);
-  }, [data, isFetching, page]); // goToPage only wraps setSearchParams
+  }, [data, isFetching, page]); // eslint-disable-line react-hooks/exhaustive-deps -- goToPage only wraps setSearchParams
 
   function handleCreated(application) {
     showToast({ title: 'Application added', description: `${application.position} at ${application.company} was saved.` });

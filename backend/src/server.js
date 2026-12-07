@@ -1,17 +1,21 @@
 const { loadConfig } = require('./config/env');
 const { connectDatabase, disconnectDatabase } = require('./config/database');
 const User = require('./models/User');
-const app = require('./app');
+const JobApplication = require('./models/JobApplication');
 
 async function start() {
+  // Validate the environment first, so a bad setting is reported clearly
+  // ("Startup failed: ...") before the app reads it.
   const config = loadConfig();
+  const app = require('./app');
 
   // The HTTP server is only started after the database connection succeeds,
   // so the API never reports itself as running without a database.
   await connectDatabase(config.mongodbUri, config.mongodbDbName);
 
-  // Wait until the unique email index exists before accepting registrations.
-  await User.init();
+  // Wait until the unique email index and the application query indexes exist
+  // before accepting requests (init() creates missing indexes; it never drops any).
+  await Promise.all([User.init(), JobApplication.init()]);
 
   const server = app.listen(config.port);
 

@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { notifyApplicationsChanged } from '../services/applicationEvents';
 import userEvent from '@testing-library/user-event';
 import { currentPath, jsonResponse, mockFetch, readStoredSession, renderApp, storeSession, testUser } from './helpers';
 import { formatDate } from '../utils/formatters';
-import { computeStats } from '../utils/applicationStats';
-import { fetchAllApplications } from '../services/applicationService';
 
 // ---------------------------------------------------------------------------
 // A small in-memory backend that follows the real API contract
@@ -47,9 +46,26 @@ function createBackend(initial = []) {
         pagination: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPrevPage: page > 1 },
       });
     },
-    // The dashboard's Top priorities card; these tests don't cover it (see priorities.test.jsx).
+    // Dashboard statistics, counted over the whole store like GET /api/applications/stats.
+    'GET /api/applications/stats': () => {
+      calls.push('stats');
+      const count = (...statuses) => store.filter((a) => statuses.includes(a.status)).length;
+      return jsonResponse(200, {
+        stats: { total: store.length, inProgress: count('Applied', 'Interviewing'), interviews: count('Interviewing'), offers: count('Offer'), byStatus: {} },
+      });
+    },
+    // The dashboard's Top priorities and Upcoming actions; these tests don't cover them (see priorities.test.jsx, actionCenter.test.jsx).
     'GET /api/applications/priorities': () =>
-      jsonResponse(200, { applications: [], pagination: { page: 1, limit: 3, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } }),
+      jsonResponse(200, {
+        applications: [],
+        pagination: { page: 1, limit: 5, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+        hasApplications: false,
+        summary: { actionable: 0, highPriority: 0, overdueFollowUps: 0, upcomingDeadlines: 0 },
+      }),
+    'GET /api/applications/actions': () => {
+      const empty = { actions: [], pagination: { page: 1, limit: 5, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } };
+      return jsonResponse(200, { summary: { overdue: 0, today: 0, upcoming: 0, expired: 0 }, sections: { overdue: empty, today: empty, upcoming: empty, expired: empty } });
+    },
     'GET /api/applications/:id': ({ params }) => {
       calls.push(`get ${params.id}`);
       const application = find(params.id);
@@ -355,11 +371,11 @@ describe('deleting', () => {
   test('cancelling (button or Escape) deletes nothing', async () => {
     const backend = createBackend([{ ...MINIMAL }]);
     const { user } = setup(backend);
-    let confirm = await openDelete(user, 'Data Analyst');
+    const confirm = await openDelete(user, 'Data Analyst');
     await user.click(confirm.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 
-    confirm = await openDelete(user, 'Data Analyst');
+    await openDelete(user, 'Data Analyst');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(backend.calls.some((c) => c.startsWith('delete'))).toBe(false);
@@ -454,12 +470,6 @@ describe('deleting', () => {
 describe('dashboard statistics', () => {
   const statText = (key) => screen.getByTestId(`stat-${key}`).querySelector('dd span').textContent;
 
-  test('category definitions: In progress = Applied + Interviewing', () => {
-    const apps = ['Saved', 'Applied', 'Applied', 'Interviewing', 'Offer', 'Rejected'].map((status, i) => makeApplication(i + 1, { status }));
-    expect(computeStats(apps)).toEqual({ total: 6, inProgress: 3, interviews: 1, offers: 1 });
-    expect(computeStats([])).toEqual({ total: 0, inProgress: 0, interviews: 0, offers: 0 });
-  });
-
   test('shows real counts for the signed-in user', async () => {
     const statuses = ['Saved', 'Applied', 'Applied', 'Interviewing', 'Offer', 'Rejected'];
     const backend = createBackend(statuses.map((status, i) => makeApplication(i + 1, { status })));
@@ -477,50 +487,30 @@ describe('dashboard statistics', () => {
     expect(within(recent).getByText('Latest of 6 applications')).toBeInTheDocument();
   });
 
-  test('statistics cover every page, fetched sequentially (not just the first page)', async () => {
+  test('more than 1,000 applications: two small requests, exact counts, no cap notice', async () => {
     const statuses = ['Applied', 'Interviewing', 'Offer', 'Saved', 'Rejected'];
-    const all = Array.from({ length: 230 }, (_, i) => makeApplication(i + 1, { status: statuses[i % 5] }));
+    const all = Array.from({ length: 1230 }, (_, i) => makeApplication(i + 1, { status: statuses[i % 5] }));
     const backend = createBackend(all);
-    let inFlight = 0;
-    let maxInFlight = 0;
-    const listRoute = backend.routes['GET /api/applications'];
-    setup(backend, '/dashboard', {
-      'GET /api/applications': async (request) => {
-        inFlight += 1;
-        maxInFlight = Math.max(maxInFlight, inFlight);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        inFlight -= 1;
-        return listRoute(request);
-      },
-    });
+    setup(backend, '/dashboard');
 
-    await waitFor(() => expect(statText('total')).toBe('230'));
-    expect(statText('inProgress')).toBe('92'); // 46 Applied + 46 Interviewing
-    expect(statText('interviews')).toBe('46');
-    expect(statText('offers')).toBe('46');
-    expect(backend.calls).toEqual(['list page=1 limit=100', 'list page=2 limit=100', 'list page=3 limit=100']);
-    expect(maxInFlight).toBe(1);
+    await waitFor(() => expect(statText('total')).toBe('1230'));
+    expect(statText('inProgress')).toBe('492'); // 246 Applied + 246 Interviewing
+    expect(statText('interviews')).toBe('246');
+    expect(statText('offers')).toBe('246');
+    // One aggregate request and one 3-item page for "Recent applications"; never the whole list.
+    expect(backend.calls.filter((c) => c === 'stats' || c.startsWith('list'))).toEqual(['stats', 'list page=1 limit=3']);
+    expect(screen.getByRole('region', { name: 'Recent applications' }).querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(screen.queryByText(/most recent applications/)).not.toBeInTheDocument();
   });
 
-  test('the page loop is bounded; the total stays exact and a note explains the limit', async () => {
-    const { calls, routes } = createBackend([]);
-    // A huge account: every page reports more to come.
-    const fetchMock = mockFetch({
-      'GET /api/applications': ({ url }) => {
-        const page = Number(new URL(url).searchParams.get('page'));
-        calls.push(page);
-        return jsonResponse(200, {
-          applications: Array.from({ length: 100 }, (_, i) => makeApplication(page * 1000 + i, { status: 'Offer' })),
-          pagination: { page, limit: 100, total: 5000, totalPages: 50, hasNextPage: true, hasPrevPage: page > 1 },
-        });
-      },
-    });
-    const result = await fetchAllApplications();
-    expect(calls).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(result).toMatchObject({ total: 5000, complete: false });
-    expect(result.applications).toHaveLength(1000);
-    expect(fetchMock).toHaveBeenCalledTimes(10);
-    expect(routes).toBeDefined();
+  test('statistics refresh after an application changes elsewhere (one request per change)', async () => {
+    const backend = createBackend([makeApplication(1, { status: 'Applied' })]);
+    setup(backend, '/dashboard');
+    await waitFor(() => expect(statText('offers')).toBe('0'));
+    backend.store[0].status = 'Offer';
+    act(() => notifyApplicationsChanged({ type: 'updated', id: backend.store[0].id }));
+    await waitFor(() => expect(statText('offers')).toBe('1'));
+    expect(backend.calls.filter((c) => c === 'stats')).toHaveLength(2);
   });
 
   test('an empty account shows zeros and an empty state with Add application', async () => {
@@ -541,6 +531,10 @@ describe('dashboard statistics', () => {
         if (fail) throw new TypeError('Failed to fetch');
         return listRoute(request);
       },
+      'GET /api/applications/stats': (request) => {
+        if (fail) throw new TypeError('Failed to fetch');
+        return backend.routes['GET /api/applications/stats'](request);
+      },
     });
     const overview = await screen.findByRole('region', { name: 'Overview' });
     expect(await within(overview).findByRole('alert')).toHaveTextContent("Couldn't load your statistics");
@@ -554,7 +548,7 @@ describe('dashboard statistics', () => {
   test('an expired session while loading statistics returns to login', async () => {
     const backend = createBackend([]);
     setup(backend, '/dashboard', {
-      'GET /api/applications': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }),
+      'GET /api/applications/stats': () => jsonResponse(401, { status: 'error', message: 'Invalid or expired token.' }),
     });
     await waitFor(() => expect(currentPath()).toBe('/login'));
     expect(readStoredSession()).toBeNull();

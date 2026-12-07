@@ -55,7 +55,7 @@ export default function RecentApplications({ recent, total, isLoading, error, on
               {recent.map((application) => (
                 <tr
                   key={application.id}
-                  className="group relative border-b border-hairline last:border-b-0 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-brand/40"
+                  className="group relative border-b border-hairline last:border-b-0 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-brand/80"
                 >
                   <td className="py-3 pr-3">
                     <div className="flex min-w-0 items-center gap-3">

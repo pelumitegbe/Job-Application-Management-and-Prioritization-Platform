@@ -1,7 +1,7 @@
 // HTTP tests for GET /api/applications/priorities without MongoDB.
-// JobApplication.find is replaced by an in-memory store that, like the real
-// query, matches on the exact filter (including { status: { $ne: 'Rejected' } })
-// and throws if a query is not scoped to a user. The clock is pinned so the
+// JobApplication queries are answered by an in-memory store (test/support/
+// memoryApplications.js) that, like the real query, matches on the exact filter
+// (including { status: { $ne: 'Rejected' } }) and throws if a query is not scoped to a user. The clock is pinned so the
 // endpoint's "now" is deterministic.
 
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
@@ -16,6 +16,7 @@ process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 const JobApplication = require('../src/models/JobApplication');
 const User = require('../src/models/User');
 const { signAccessToken } = require('../src/services/tokenService');
+const { installMemoryApplications } = require('./support/memoryApplications');
 const app = require('../src/app');
 
 const NOW = new Date('2026-11-23T15:30:00.000Z');
@@ -27,13 +28,6 @@ const day = (n) => new Date(Date.UTC(2026, 10, 23 + n));
 const store = []; // JobApplication documents
 const queries = [];
 const users = new Map(); // userId -> stored timezone (undefined = never chosen)
-
-function matches(doc, filter) {
-  return Object.entries(filter).every(([key, condition]) => {
-    if (condition && typeof condition === 'object' && '$ne' in condition) return String(doc[key]) !== String(condition.$ne);
-    return String(doc[key]) === String(condition);
-  });
-}
 
 let createdAt = Date.parse('2026-01-01T00:00:00Z');
 function add(owner, fields) {
@@ -58,11 +52,7 @@ async function get(path, token) {
 
 before(async () => {
   mock.timers.enable({ apis: ['Date'], now: NOW.getTime() });
-  mock.method(JobApplication, 'find', async (filter) => {
-    queries.push(filter);
-    if (!filter || filter.user === undefined) throw new Error('Unscoped query');
-    return store.filter((doc) => matches(doc, filter));
-  });
+  installMemoryApplications({ JobApplication, mock, store, queries });
   // The endpoint reads the user's time zone; unknown ids behave like deleted accounts.
   mock.method(User, 'findById', async (id) => (users.has(String(id)) ? { _id: id, timezone: users.get(String(id)) } : null));
   server = app.listen(0, '127.0.0.1');
@@ -110,6 +100,9 @@ describe('GET /api/applications/priorities', () => {
     assert.deepEqual(res.body, {
       applications: [],
       pagination: { page: 1, limit: 20, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+      hasApplications: false,
+      summary: { actionable: 0, highPriority: 0, overdueFollowUps: 0, upcomingDeadlines: 0 },
+      filters: { category: null, status: null, includeRejected: false },
       scoring: { formula: 'P = 0.40D + 0.25F + 0.20S + 0.15I', referenceDate: '2026-11-23', timezone: 'UTC', includeRejected: false },
     });
   });
@@ -205,7 +198,7 @@ describe('GET /api/applications/priorities', () => {
     const res = await get('/api/applications/priorities', alice.token);
     assert.deepEqual(res.body.applications.map((a) => a.position), ['Active']);
     assert.equal(res.body.pagination.total, 1);
-    assert.deepEqual(queries.at(-1), { user: alice.id, status: { $ne: 'Rejected' } });
+    assert.deepEqual(queries[0], { user: alice.id, status: { $ne: 'Rejected' } });
   });
 
   test('includeRejected=true includes them, scored 0 / "No action", ranked last', async () => {
@@ -219,7 +212,7 @@ describe('GET /api/applications/priorities', () => {
     assert.equal(rejected.category, 'No action');
     assert.deepEqual(rejected.explanations, ['Application is rejected and requires no further action.']);
     assert.equal(res.body.scoring.includeRejected, true);
-    assert.deepEqual(queries.at(-1), { user: alice.id });
+    assert.deepEqual(queries[0], { user: alice.id });
   });
 
   test("users only ever see their own applications", async () => {

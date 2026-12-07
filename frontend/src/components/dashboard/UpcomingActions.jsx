@@ -34,7 +34,7 @@ function DateBlock({ day, bucket }) {
   const tone = bucket === 'overdue' ? 'text-red-700' : bucket === 'today' ? 'text-amber-800' : 'text-ink';
   return (
     <div className={cn('flex flex-col items-start pt-2.5 leading-none', tone)} aria-hidden="true">
-      <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] opacity-80">{bucket === 'today' ? 'Today' : MONTHS[month - 1]}</span>
+      <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em]">{bucket === 'today' ? 'Today' : MONTHS[month - 1]}</span>
       <span className="figure mt-1 text-[22px] font-semibold">{String(dayOfMonth).padStart(2, '0')}</span>
     </div>
   );
@@ -84,7 +84,7 @@ export default function UpcomingActions({ actions, error, isLoading, onRetry, on
                       key={action.key}
                       className={cn(
                         'group relative min-w-0 rounded-sm px-3 py-2',
-                        'has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-brand/40'
+                        'has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-brand/80'
                       )}
                       data-testid="upcoming-action"
                     >
@@ -104,6 +104,7 @@ export default function UpcomingActions({ actions, error, isLoading, onRetry, on
                       <p className="mt-0.5 text-[13px] text-ink-muted">
                         <span data-testid="action-type">{action.type === 'deadline' ? 'Application deadline' : 'Follow-up'}</span>
                         <span aria-hidden="true"> · </span>
+                        <span className="sr-only">, </span>
                         <span className={cn('font-medium', kind.text)} data-testid="action-urgency">
                           {relativeLabel(action)}
                         </span>

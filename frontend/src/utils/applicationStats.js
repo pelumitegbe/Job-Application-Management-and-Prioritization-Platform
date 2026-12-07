@@ -1,4 +1,5 @@
-// Dashboard statistics computed from the user's real applications.
+// Dashboard statistic definitions. The counts come from GET /api/applications/stats,
+// which applies these same definitions on the server over every application.
 //
 // Status categories (backend enum: Saved, Applied, Interviewing, Offer, Rejected):
 //   Total        every application
@@ -12,15 +13,3 @@ export const STAT_DEFINITIONS = {
   interviews: 'Applications currently in the Interviewing stage.',
   offers: 'Applications that reached the Offer stage.',
 };
-
-const IN_PROGRESS = new Set(['Applied', 'Interviewing']);
-
-export function computeStats(applications) {
-  const stats = { total: applications.length, inProgress: 0, interviews: 0, offers: 0 };
-  for (const { status } of applications) {
-    if (IN_PROGRESS.has(status)) stats.inProgress += 1;
-    if (status === 'Interviewing') stats.interviews += 1;
-    if (status === 'Offer') stats.offers += 1;
-  }
-  return stats;
-}

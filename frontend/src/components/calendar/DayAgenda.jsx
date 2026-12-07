@@ -22,7 +22,7 @@ export default function DayAgenda({ date, events, filterLabel, handlers, today }
       {events.length ? (
         <ul aria-label={`Events on ${formatLongDate(date)}`}>
           {events.map((event) => (
-            <ActionCard key={event.key} action={event} showExplanation {...handlers} />
+            <ActionCard key={event.key} action={event} showExplanation dateOnWideScreens {...handlers} />
           ))}
         </ul>
       ) : (
