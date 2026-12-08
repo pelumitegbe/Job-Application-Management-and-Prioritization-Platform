@@ -51,10 +51,12 @@ job-application-platform/
 │   │   ├── utils/              # createHttpError helper, log redaction helpers, timezone.js (IANA validation, local calendar date)
 │   │   ├── validators/         # Request validation (auth, applications)
 │   │   ├── app.js              # Express app configuration (no network I/O)
-│   │   └── server.js           # Startup: load config, connect DB, start HTTP server
+│   │   ├── serverless.js       # Vercel adapter: one-time DB/index initialization per instance
+│   │   └── server.js           # Startup (local dev, Render): load config, connect DB, start HTTP server
 │   ├── scripts/demoData.js     # Development demo data: inspect / seed / verify / remove
 │   ├── test/                   # Node built-in tests (no database required)
 │   │   └── integration/        # Optional tests against a real test database
+│   ├── index.js                # Vercel entry point (exports the serverless handler)
 │   ├── .env.example
 │   ├── .gitignore
 │   └── package.json
@@ -98,7 +100,9 @@ job-application-platform/
 
 ## Prerequisites
 
-- **Node.js 20 or newer** (the `dev` script uses Node's built-in `--watch` flag)
+- **Node.js 22** (both `package.json` files pin `"engines": { "node": "22.x" }` so that
+  Vercel builds with Node 22). Other recent versions work locally, but `npm install`
+  prints an `EBADENGINE` warning.
 - **npm**
 - **A MongoDB database**, either:
   - a local MongoDB server (e.g. installed with Homebrew: `brew tap mongodb/brew && brew install mongodb-community && brew services start mongodb-community`), or
@@ -258,7 +262,8 @@ JavaScript bundle**, so never put secrets there. A variable set in your shell ov
 
 `VITE_API_BASE_URL` is read when you run `npm run build`. Set it to the production API
 URL before building for deployment. See [docs/deployment.md](docs/deployment.md) for the
-full Vercel, Render and MongoDB Atlas guide.
+full deployment guide (two Vercel projects plus MongoDB Atlas, with Render as a backend
+fallback).
 
 ### Routes
 
@@ -2040,13 +2045,14 @@ The full write-up, with measurements, is in
 ## Production readiness (Milestone 7A.3)
 
 - **Deployment guide:** [docs/deployment.md](docs/deployment.md) covers MongoDB Atlas,
-  Render (API) and Vercel (frontend), environment variables, order of operations, a
-  smoke test, troubleshooting and rollback. Steps that need you are marked **[manual]**.
+  the two Vercel projects (API and frontend), environment variables, order of
+  operations, a smoke test, troubleshooting, rollback and a Render fallback. Steps that
+  need you are marked **[manual]**.
 - **Vercel configuration:** `frontend/vercel.json` (SPA rewrite to `index.html`,
   long-lived caching for hashed assets, `nosniff`, `X-Frame-Options: DENY`,
   `strict-origin-when-cross-origin`).
-- **Node versions:** both `package.json` files declare `engines` (backend
-  `>=20.19.0`, frontend `^20.19.0 || >=22.12.0`), matching Mongoose 9 and Vite 8.
+- **Node versions:** both `package.json` files declare `"engines": { "node": "22.x" }`
+  (see the Milestone 7B.1 section below).
 - **Accessibility:** an axe-core audit (WCAG 2.0/2.1/2.2 A and AA rules) plus keyboard
   checks on every page, dialog and sheet at 320–1440 px. Fixes: focus rings raised to
   80% opacity (WCAG 1.4.11), `--ink-faint` darkened to meet 4.5:1 text contrast,
@@ -2054,6 +2060,37 @@ The full write-up, with measurements, is in
   and long text wrapping in sheets and lists. This is not a claim of full WCAG
   conformance; see the remaining finding in [docs/deployment.md](docs/deployment.md).
 - **Performance methodology and raw results:** [docs/performance/](docs/performance/README.md).
+
+## Vercel hosting (Milestone 7B.1)
+
+Production hosts both the frontend and the API on Vercel (Hobby), as **two projects
+connected to this repository**:
+
+| Project | Root Directory | Framework preset | Entry / output |
+| --- | --- | --- | --- |
+| API | `backend` | Express | `backend/index.js` → one Vercel Function |
+| Frontend | `frontend` | Vite | `frontend/dist` (static) |
+
+- **API entry point.** `backend/index.js` exports the Express app built by
+  `src/serverless.js`. On the first `/api` request handled by a function instance, it
+  connects to MongoDB (pool capped at 10 per instance) and ensures the indexes, once.
+  Concurrent requests wait for the same attempt; a failure returns a safe `503` and the
+  next request retries. `npm run dev` and `npm start` still use `src/server.js`,
+  unchanged, which is also the Render fallback.
+- **Environment variables.** API: `NODE_ENV`, `MONGODB_URI`, `MONGODB_DB_NAME`,
+  `JWT_SECRET`, `FRONTEND_ORIGIN`, `TRUST_PROXY=1`, optional `HTTP_LOGGING`. Frontend:
+  `VITE_API_BASE_URL`.
+- **Region and runtime.** Functions run in `iad1` (Washington, D.C.), the Vercel region
+  nearest the Atlas cluster in AWS `us-east-1`, on Node 22.
+- **Trade-offs.** Rate limits are per function instance. Cold starts include the MongoDB
+  handshake. Responses are capped at 4.5 MB. Atlas network access must allow
+  `0.0.0.0/0`. Details are in [docs/deployment.md](docs/deployment.md) and
+  [docs/architecture.md](docs/architecture.md#6a-serverless-deployment-milestone-7b1).
+- **Tests.** `backend/test/serverless.test.js` (no database) and
+  `backend/test/integration/serverless.integration.test.js` (`_test` database) cover
+  initialization, connection reuse, concurrent cold starts, recovery after failures,
+  safe `503`s, configuration validation, and authentication and authorization through
+  the serverless handler.
 
 **Note for existing development databases.** An interim index from this milestone,
 `user_1_deadline_1`, was created by the running dev server and is no longer declared.

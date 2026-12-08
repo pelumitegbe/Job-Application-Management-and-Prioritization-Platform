@@ -6,12 +6,18 @@ const SERVER_SELECTION_TIMEOUT_MS = 5000;
 /**
  * Connect to MongoDB. Resolves once the connection is established and
  * rejects with a descriptive error if it cannot be established.
+ *
+ * options.maxPoolSize caps the connections this process keeps open. The
+ * long-running server leaves it unset (driver default, 100); the serverless
+ * entry point passes a small value because every function instance has its
+ * own pool (see src/serverless.js).
  */
-async function connectDatabase(uri, dbName = 'job_application_platform') {
+async function connectDatabase(uri, dbName = 'job_application_platform', { maxPoolSize } = {}) {
   try {
     await mongoose.connect(uri, {
       serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
       dbName,
+      ...(maxPoolSize === undefined ? {} : { maxPoolSize }),
     });
   } catch (err) {
     throw new Error('Failed to connect to MongoDB. Check credentials, network access, and Atlas configuration.', { cause: err });

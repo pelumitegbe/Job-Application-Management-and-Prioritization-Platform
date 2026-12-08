@@ -18,9 +18,13 @@ const { parseAllowedOrigins, parseTrustProxy, JSON_BODY_LIMIT, RATE_LIMITS } = r
  *                    (default: HTTP_LOGGING / environment, see requestLogger.js)
  *   httpLogStream  - where request log lines are written (default: stdout)
  *   rateLimits     - limits for the auth rate limiters (default: config/security.js)
+ *   beforeApiRoutes - optional middleware run for every /api request after
+ *                    CORS and body parsing, before rate limiting and the route
+ *                    handlers. The serverless entry point uses it to hold
+ *                    requests until the database is ready (src/serverless.js).
  * Security settings (FRONTEND_ORIGIN, TRUST_PROXY) are read from the environment.
  */
-function createApp({ httpLogging, httpLogStream, rateLimits = RATE_LIMITS } = {}) {
+function createApp({ httpLogging, httpLogStream, rateLimits = RATE_LIMITS, beforeApiRoutes } = {}) {
   const app = express();
 
   // Client IP resolution for rate limiting: only the configured number of proxy hops is trusted.
@@ -49,6 +53,8 @@ function createApp({ httpLogging, httpLogStream, rateLimits = RATE_LIMITS } = {}
     })
   );
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
+
+  if (beforeApiRoutes) app.use('/api', beforeApiRoutes);
 
   // Brute-force protection on the unauthenticated auth endpoints.
   const limiters = createAuthRateLimiters(rateLimits);

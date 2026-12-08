@@ -1,4 +1,4 @@
-# Architecture, performance and security (Milestone 7A.2)
+# Architecture, performance and security (Milestones 7A.2–7B.1)
 
 This document describes how data moves through the platform after Milestone 7A.2, why,
 and what was measured. The README covers setup and the API contracts in detail.
@@ -88,7 +88,8 @@ The integration test `aggregates.integration.test.js` asserts the date-index use
 All numbers were **measured** against the isolated `job_application_platform_test`
 database on the development machine (local API, MongoDB Atlas), median of repeated runs,
 with seeded test accounts of 150, 1,500 and 10,000 applications. They are indicative of
-relative change, not production latency. The full methodology (environment, dataset
+relative change, not production latency, and they are **not** measurements of the
+deployed Vercel application. The full methodology (environment, dataset
 generation, request patterns, repetitions, what is and isn't included) and the raw
 result files are in [docs/performance/](performance/README.md).
 
@@ -184,13 +185,58 @@ updating mongoose 9.12.1 → 9.13.2 (sanitizeFilter / sanitizeProjection advisor
 projection issue was relevant because of `select: false` on `passwordHash`).
 
 **Production configuration.** Set `NODE_ENV=production`, `FRONTEND_ORIGIN` (exact
-origins), a long random `JWT_SECRET`, `MONGODB_URI`, and `TRUST_PROXY=1` when behind one
-reverse proxy. Serve over HTTPS.
+origins), a long random `JWT_SECRET`, `MONGODB_URI`, `MONGODB_DB_NAME`, and
+`TRUST_PROXY=1` when behind one reverse proxy. That is the case on Vercel, whose
+documentation says it overwrites `X-Forwarded-For` with the client IP, and on Render.
+Serve over HTTPS. See [deployment.md](deployment.md).
+
+## 6a. Serverless deployment (Milestone 7B.1)
+
+Production runs the API as one Vercel Function (Express preset, Fluid compute, Hobby
+plan, region `iad1` next to Atlas `us-east-1`). The routes, controllers, services,
+validators and security middleware are the same as with the long-running server. Only
+the entry point differs:
+
+| | Long-running server (`src/server.js`) | Serverless (`index.js` → `src/serverless.js`) |
+| --- | --- | --- |
+| Used by | `npm run dev`, `npm start`, Render fallback | Vercel |
+| Configuration check | at startup; exits on error | at module load; on error every request gets a safe `503` and the reason is logged |
+| Database connection | before `listen()`; startup fails if unreachable | on the first `/api` request per instance, shared by concurrent requests; retried by the next request after a failure (`503` meanwhile) |
+| Indexes | `User.init()`, `JobApplication.init()` before `listen()` | once per instance, after connecting (`Model.init()`, rebuilt explicitly if that build failed) |
+| Connection pool | driver default (100) | 10 per instance |
+| Process lifecycle | `SIGINT`/`SIGTERM` graceful shutdown | none; the platform owns the process |
+
+The database gate is middleware that `createApp({ beforeApiRoutes })` mounts on `/api`
+after Helmet, CORS and body parsing, and before rate limiting and the routes. So no
+database-dependent handler runs before initialization succeeds. Preflights, security
+headers and CORS headers work even when the database is down, and rate-limit counters
+don't count requests that only got a `503`.
+
+**Entry-point detection.** Vercel's Express preset takes the first of `app`, `index`,
+`server`, `src/app`, `src/index`, `src/server` (any JS/TS extension) whose source imports
+`express`. This is documented by Vercel and confirmed in the `@vercel/express` 32.0.0
+builder source. A local `vercel build` (CLI 68.7.0) chose `index.js`, logged the expected
+"Multiple entrypoints found: index.js, src/app.js. Using index.js.", and produced an
+`index.func` function for `nodejs22.x`. That built function was then loaded on Node 22
+against the `_test` database: concurrent health checks, register, login, `/me`, create,
+priorities and error responses all behaved as expected.
+
+**Node version.** An open-ended `engines` range made Vercel ignore the project setting
+and select Node 26. Both packages now declare `"node": "22.x"`.
+
+**Consequences.** Rate limits are per instance. Cold starts include the MongoDB
+handshake. Responses are capped at 4.5 MB. Runtime logs are kept 1 hour on Hobby. The
+Atlas project's IP access list must allow `0.0.0.0/0`. See
+[deployment.md](deployment.md#21-what-allowing-00000-means-for-this-atlas-project).
 
 ## 7. Limitations and risks
 
-- **Rate limits are in memory, per process.** Multiple instances or a restart reset
-  them; a shared store (e.g. Redis) would be needed when scaling out.
+- **Rate limits are in memory, per instance.** On Vercel each function instance counts
+  separately and loses its counts when recycled, so an attacker spread over several
+  instances gets several times the allowance. Accepted for this release. A shared store
+  would remove it.
+- **Response size.** Vercel Functions return at most 4.5 MB. The largest local
+  benchmark response (below) is 2.8 MB.
 - **Ranking is O(n log n) per request.** Fine at 10,000 applications (~0.3 s), but it
   grows with the account because scores depend on "today" and can't be indexed.
 - **Calendar payload for very dense months.** 2,058 events = 2.7 MB at 10,000
