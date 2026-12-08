@@ -1,6 +1,11 @@
 # Deployment guide
 
-The production target is **two Vercel projects** (Hobby plan) built from the same GitHub
+**Deployed (Milestone 7B.5):** frontend https://job-track-platform.vercel.app, API
+https://job-application-management-and-prio.vercel.app, database
+`job_application_platform_prod` on Atlas M0 (AWS us-east-1). The production smoke-test
+results are in [evaluation-summary.md](evaluation-summary.md#9-production-smoke-test-results).
+
+Production runs on **two Vercel projects** (Hobby plan) built from the same GitHub
 repository, plus MongoDB Atlas:
 
 ```
@@ -20,9 +25,9 @@ repository, plus MongoDB Atlas:
   `/api` request handled by each function instance and reuses that connection afterwards.
 - Render is kept as a **fallback** host for the backend (appendix A). The code supports
   both; nothing else changes.
-- Nothing in this guide has been run against real hosting accounts yet. Steps marked
-  **[manual]** need you (account access, secrets or DNS). Never paste passwords,
-  `JWT_SECRET` or connection strings into chats, issues or commits.
+- Steps marked **[manual]** need the account owner (account access, secrets or DNS).
+  Never paste passwords, `JWT_SECRET` or connection strings into chats, issues or
+  commits.
 
 ---
 
@@ -397,13 +402,24 @@ Hobby).
 
 ---
 
-## 9. What still needs you
+## 9. Deployment status
 
-- **[manual]** Atlas network access and the review of database users (section 2.1).
-- **[manual]** Creating both Vercel projects and entering every secret value.
-- **[manual]** Verifying `TRUST_PROXY=1` (section 3) and running the smoke test.
-- **[manual]** Removing smoke-test data from production.
-- **[manual]** Optional: a custom domain. Add it to `FRONTEND_ORIGIN` as well.
+Done:
+- Atlas: the production user `jobapp_prod` (`readWrite` on the production database
+  only), network access, and the development user restricted to `readWrite` on the
+  development, test and benchmark databases (verified: it is denied on production).
+- Both Vercel projects created and configured; production deployed.
+- Smoke test (Milestone 7B.5) passed. All smoke-test applications were deleted, and the
+  two disposable accounts were removed in Atlas.
+- Vercel runtime logs inspected manually: no errors observed.
+- `TRUST_PROXY=1`, verified from one network: the 11th failed login returned `429`, and
+  client-supplied `X-Forwarded-For` values did not change the rate-limit key.
+- Presentation demonstration data (Milestone 7C): populated through the API with
+  `backend/scripts/seedPresentationDemo.js` (see the README, "Presentation demo data")
+  and verified manually by the project owner.
+
+Still open (optional):
+- **[manual]** The second-network half of the `TRUST_PROXY` check (section 3).
 
 ---
 
@@ -435,7 +451,8 @@ None of these block deployment:
 
 ## Appendix A. Render fallback for the backend
 
-If Vercel doesn't work out for the API, deploy `backend/` as a Render Web Service
+**Alternative only. Not part of the production deployment.** If Vercel doesn't work out
+for the API, deploy `backend/` as a Render Web Service
 instead. The code supports it unchanged. Render runs `src/server.js`, which connects and
 builds indexes **before** listening, uses the driver's default pool, and shuts down
 gracefully on `SIGTERM`. `index.js` and `src/serverless.js` are simply unused.

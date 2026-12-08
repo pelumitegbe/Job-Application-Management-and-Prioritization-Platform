@@ -34,8 +34,8 @@ AuthContext (session, outage state)                                        (owne
 
 | Page | Requests | Endpoint(s) |
 | --- | --- | --- |
-| Dashboard | 4 | `/stats`, `/applications?page=1&limit=5` (recent), `/priorities?limit=5`, `/actions?limit=5` |
-| Applications | 1 per page | `/applications?page&limit&search&status&sort` (unchanged) |
+| Dashboard | 4 | `/stats`, `/applications?page=1&limit=3` (recent), `/priorities?limit=5`, `/actions?limit=5` |
+| Applications | 1 per page | `/applications?page&limit` (unchanged; 10 per page) |
 | Priorities | 1 per page/filter | `/priorities?page&limit&category&status&includeRejected` |
 | Action Center | 1 (+1 per "Show more") | `/actions?limit=20`, then `/actions?section=<id>&page=N` |
 | Calendar | 1 per visible month, cached | `/calendar?from&to` covering the 6-week grid |
@@ -129,7 +129,11 @@ separate from the table above:
 "After" times agree with 7A.2 within about 15%. "Before" times are 20–45% lower than in
 7A.2. The old code makes up to 10 sequential round trips to the remote database, so it
 is the most sensitive to internet latency, which varied between sessions. The
-conclusion (roughly 10–25× faster, and complete past 1,000 applications) holds in both.
+conclusion holds in both sessions. **Measured** page load times were 9.5–38× shorter at
+1,500 and 10,000 applications, and results are now complete past 1,000 applications.
+These ratios compare different amounts of work, not equivalent workloads: "before" read
+and processed at most 1,000 applications, while "after" covers the full dataset. Only
+the 150-application account is a like-for-like comparison (1.8–2.5× faster).
 
 ### Bundle (production build)
 

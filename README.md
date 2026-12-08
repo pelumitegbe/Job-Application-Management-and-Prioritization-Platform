@@ -1,37 +1,247 @@
 # Job Application Management and Prioritization Platform
 
-A web application that helps job seekers track job applications, move them through
-stages, rank them with a weighted priority algorithm, and stay on top of deadlines.
+A full-stack web application that helps job seekers track their applications, move them
+through hiring stages, and decide **what to work on next**. A transparent, weighted
+priority score and a date-aware Action Center and Calendar support that decision.
 
-**Current status: Milestone 6B – application calendar.** The
-[Calendar](#calendar-calendar) (`/calendar`) shows every application deadline and
-follow-up by month, and the [Action Center](#action-center-actions) (`/actions`)
-gathers overdue follow-ups, things due today, the coming week and missed application
-deadlines. Both can reschedule or clear follow-up dates. The backend ranks each user's applications with an explainable weighted score
-(`GET /api/applications/priorities`; see [Priority scoring](#priority-scoring)), and
-the frontend shows that ranking on a [Priorities page](#priorities-page-priorities)
-and in the dashboard's **Top priorities** card. "Today" now follows each user's
-chosen time zone, and priorities refresh themselves at local midnight (see
-[Time zones and automatic refresh](#time-zones-and-automatic-refresh)). The frontend can also list
-(paginated), view, add (one or many), edit and delete applications and shows real
-dashboard statistics.
-- **Backend:** a health check, JWT authentication, an owner-scoped CRUD API for job
-  applications, and the priority-scoring endpoint.
-- **Frontend (React + Vite):** registration, login, session handling, protected
-  routing, and a dashboard shell.
+**Live application:** **https://job-track-platform.vercel.app**
+(API: `https://job-application-management-and-prio.vercel.app`, which serves only the
+`/api/*` routes)
 
-There are no notifications, email reminders or external calendar sync.
+**Status:** feature-complete and deployed (Milestone 7C, final release). An evidence
+summary for the poster and presentation is in
+[docs/evaluation-summary.md](docs/evaluation-summary.md).
 
-**Quick start:** see [Running the app locally](#running-the-app-locally).
+## Contents
+
+- [Problem and motivation](#problem-and-motivation)
+- [Core features](#core-features)
+- [Tech stack](#tech-stack)
+- [System architecture](#system-architecture)
+- [Priority scoring at a glance](#priority-scoring-at-a-glance)
+- [Results at a glance](#results-at-a-glance) (tests, performance, production smoke test)
+- [Known limitations](#known-limitations)
+- [Future improvements](#future-improvements)
+- [Documentation map](#documentation-map)
+- Detailed reference:
+  - [Project structure](#project-structure)
+  - [Local setup](#prerequisites)
+  - [Frontend](#frontend)
+  - [Backend setup and environment variables](#backend-setup)
+  - [Authentication API](#authentication-api)
+  - [Job Applications API](#job-applications-api)
+  - [Priority scoring](#priority-scoring)
+  - [Automated tests](#automated-tests)
+
+## Problem and motivation
+
+An active job search can involve dozens of applications, each with its own deadline,
+follow-up date, stage and level of interest. Spreadsheets and generic to-do lists
+record this information but don't answer the question that matters each day: *which
+application needs attention first?* Deadlines get missed, follow-ups are forgotten, and
+promising opportunities get the same attention as weak ones.
+
+This platform keeps all applications in one place and ranks them with an explainable
+formula. Every score comes with a breakdown of why it is what it is. Overdue follow-ups,
+things due today and upcoming deadlines are surfaced in an Action Center and a calendar.
+"Today" is always computed in the user's own time zone.
+
+## Core features
+
+- **Accounts:** registration and login with bcrypt-hashed passwords and 1-hour JWT
+  sessions. Every record is owned by and visible to one user only.
+- **Application tracking:** create (one or up to 20 at once), list with pagination, view,
+  edit and delete applications. Each has a company, position, status (Saved → Applied →
+  Interviewing → Offer / Rejected), interest level, location, job URL, application date,
+  deadline, follow-up date and notes.
+- **Dashboard:** status statistics, the top five priorities, upcoming actions and the
+  most recent applications.
+- **Priorities:** every application ranked by `P = 0.40·D + 0.25·F + 0.20·S + 0.15·I`,
+  with a per-factor breakdown, categories (Critical / High / Medium / Low / No action),
+  category and status filters, and global ranks across pages.
+- **Action Center:** overdue follow-ups, items due today, the coming 7 days and missed
+  application deadlines. Follow-ups can be rescheduled or cleared in place.
+- **Calendar:** a month grid of deadlines and follow-ups, with a day agenda, filters and
+  full keyboard navigation.
+- **Time zones:** "today" (and therefore every score and bucket) follows the user's
+  chosen IANA time zone. Priorities, the Action Center and the Calendar refresh
+  themselves at local midnight.
+- **Accessibility and responsiveness:** keyboard-operable, screen-reader labelled, and
+  checked with axe-core at widths from 320 to 1440 px.
 
 ## Tech stack
 
-| Layer    | Technology                |
-| -------- | ------------------------- |
-| Frontend | React 19 + Vite + React Router, Tailwind CSS v4, shadcn/ui-style components, Lucide icons, Inter |
-| Backend  | Node.js + Express         |
-| Database | MongoDB + Mongoose        |
-| Language | JavaScript                |
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, Vite 8, React Router 8, Tailwind CSS v4, shadcn/ui-style components, Lucide icons, Inter |
+| Backend | Node.js 22, Express 5, Helmet, express-rate-limit, jsonwebtoken, bcryptjs, Morgan |
+| Database | MongoDB Atlas (M0, AWS us-east-1) via Mongoose 9 |
+| Testing | Node's built-in test runner (backend), Vitest + React Testing Library (frontend), ESLint |
+| Hosting | Vercel (two projects: static frontend, Express as a Vercel Function) |
+| Language | JavaScript |
+
+## System architecture
+
+```
+ Browser (React SPA)
+    │  HTTPS
+    ├──► Vercel project "frontend"  ─ static build of frontend/ (SPA rewrites, security headers)
+    │
+    └──► Vercel project "backend"   ─ Express 5 app (backend/index.js) as one Vercel Function, region iad1
+              │  Authorization: Bearer <JWT>; CORS allows only the production frontend origin
+              │  routes → validators → controllers → services (owner-scoped queries)
+              │
+              └──TLS──► MongoDB Atlas M0 (us-east-1), database job_application_platform_prod
+```
+
+- **Frontend:** pages are lazy-loaded. Hooks call a small API client (`fetch` +
+  `AbortSignal`). `AuthContext` holds the session (JWT in `sessionStorage`) and the
+  "server unreachable" state.
+- **Backend:** a layered Express app. Requests pass through Helmet, CORS, a JSON body
+  limit and auth rate limits, then validators, controllers and services. Every
+  application query is scoped to the authenticated user.
+- **Server-side aggregation:** statistics, priority ranking, action classification and
+  calendar ranges are computed by the API over the user's full dataset. The browser
+  receives one small page per view.
+- **Serverless lifecycle:** each function instance connects to MongoDB once, on its first
+  `/api` request (pool of 10), and builds indexes once. Concurrent cold requests share
+  that attempt; a failure returns a safe `503` and is retried. Local development and the
+  documented Render alternative use the conventional `src/server.js` instead.
+- Details: [docs/architecture.md](docs/architecture.md) and
+  [docs/deployment.md](docs/deployment.md).
+
+## Priority scoring at a glance
+
+```text
+P = 0.40·D + 0.25·F + 0.20·S + 0.15·I        (each factor 0–100, P rounded to a whole number)
+```
+
+| Factor | Meaning | Values |
+| --- | --- | --- |
+| D (0.40) | Deadline urgency, only while the application is **Saved** | today 100 · 1–2 days 90 · 3–7 days 70 · 8–14 days 40 · 15–30 days 20 · later 10 · none or passed 0 |
+| F (0.25) | Follow-up urgency | overdue or today 100 · 1–2 days 85 · 3–7 days 60 · 8–14 days 30 · later 10 · none 0 |
+| S (0.20) | Stage | Saved 40 · Applied 60 · Interviewing 90 · Offer 100 · Rejected 0 |
+| I (0.15) | Interest | level × 20 (1–5 → 20–100) |
+
+Categories: **Critical** ≥ 75, **High** ≥ 50, **Medium** ≥ 25, **Low** ≥ 1, **No action**
+= 0. Rejected applications always score 0. Ties are broken by the earliest next action
+date, then by id.
+
+Example: a Saved application with a deadline in 2 days, a follow-up in 7 days and
+interest 4 scores 0.40·90 + 0.25·60 + 0.20·40 + 0.15·80 = 36 + 15 + 8 + 12 = **71
+(High)**. Full rules, edge cases and the API are in [Priority scoring](#priority-scoring);
+more worked examples are in [docs/evaluation-summary.md](docs/evaluation-summary.md).
+
+## Results at a glance
+
+### Automated tests (final release run, Milestone 7C.3)
+
+| Suite | Result |
+| --- | --- |
+| Backend unit and HTTP tests (`backend/`, `npm test`) | **367 / 367 passed** (362 application tests + 5 demonstration-dataset tests) |
+| Frontend tests (`frontend/`, `npm test`) | **240 / 240 passed** (12 files) |
+| Backend integration tests against a real MongoDB `_test` database (`npm run test:integration`) | **25 / 25 passed** |
+| **Total** | **632 passed, 0 failed** |
+
+- **Before deployment (Milestone 7B.1 code, the version that was deployed):** 627 tests
+  passed (362 backend, 240 frontend, 25 integration).
+- **Added in Milestone 7C:** 5 tests in `backend/test/presentationDataset.test.js`. They
+  cover only the demonstration dataset and the safety checks of its seeding script. No
+  application, scoring or API code changed after deployment.
+
+ESLint is clean in both packages. `npm audit` reports 0 vulnerabilities in both. The
+production build succeeds without the 500 kB chunk warning.
+
+### Controlled performance benchmark (local API, remote Atlas, Milestone 7A.2)
+
+This is the median wall time for everything a page loads, with seeded test accounts, on
+the development machine. It is **not** a measurement of the deployed application. See
+[docs/performance/](docs/performance/README.md) for the methodology.
+
+| Page (10,000-application account) | Before 7A.2 | After 7A.2 |
+| --- | --- | --- |
+| Dashboard | 22 requests · 1,814 KiB · 15.2 s | 5 requests · 35.5 KiB · 0.45 s |
+| Priorities | 10 requests · 1,323 KiB · 8.6 s | 1 request · 13.7 KiB · 0.33 s |
+| Action Center | 10 requests · 1,323 KiB · 8.1 s | 1 request · 103.9 KiB · 0.22 s |
+| Calendar (one month) | 10 requests · 1,323 KiB · 9.5 s | 1 request · 2,748 KiB · 0.25 s |
+
+The old code stopped at 1,000 applications. For large accounts, "before" processed only
+the first 1,000 records, so the two sides did not do identical work. The table shows
+**measured** times, not speed-ups on equivalent workloads. Before was slower **and**
+incomplete. The only like-for-like comparison is the 150-application account, where
+pages loaded 1.8–2.5× faster. An independent rerun (7 runs) agreed on request and byte counts;
+its "before" times were 20–45% lower because of network variance.
+
+### Production smoke test (Milestone 7B.5, deployed application)
+
+| Check | Result |
+| --- | --- |
+| Deployment: HTTPS redirects, health endpoint, CORS allow-list (unapproved origins rejected), security headers, SPA deep links and reloads, API target in the bundle, no `localhost` requests, no secrets in the bundle | All passed |
+| Authentication and authorization (two disposable accounts) | **30 / 30 achieved the intended security outcome.** 24 returned the expected status from the application. The 6 requests carrying an unsigned (`alg: none`) JWT were rejected by Vercel's firewall (`403`) before reaching the API, which itself returns `401` for such tokens. |
+| Cross-user isolation (read, update, delete, list, stats, priorities) | Verified: `404` for another user's records; no data leaked into aggregates |
+| API workflow checks (CRUD, pagination, stats, scoring, filters, Action Center, rescheduling, calendar, time zones) | **50 / 50 passed** |
+| Browser checks in headless Chrome against the production frontend (pages, reloads, breakdown panel, filters, calendar navigation, bulk add, logged-out redirect, console) | **15 / 15 passed** |
+| Manual registration and login by the project owner | Successful |
+| Vercel runtime logs (manual inspection) | No errors observed |
+| Cleanup | All smoke-test applications deleted through the API; both disposable accounts removed in Atlas |
+
+**Production demonstration data (Milestone 7C).** The 30-application presentation
+dataset was populated in production through the public API with the seeding script (see
+[Presentation demo data](#presentation-demo-data-via-the-api-local-or-production)), and the
+project owner verified the result manually in the deployed application.
+
+**Production latency observations** (separate from the controlled benchmark): sampled
+authenticated data endpoints (stats, priorities, actions, calendar, list) took
+approximately **160–280 ms** end to end from the tester's machine, including the TLS
+handshake. These are a small number of samples from one location. The first request was
+not shown to be a cold start, and cold-start latency was not measured.
+
+## Known limitations
+
+- **Rate limits are kept in memory per serverless instance.** Each instance counts
+  separately, so the login limit is weaker than on a single server.
+- **Token storage:** the JWT lives in `sessionStorage`. Any script on the page can read
+  it (an XSS risk). Logout doesn't revoke it on the server; it expires after 1 hour.
+- **Atlas network access is open to `0.0.0.0/0`** (Vercel has no fixed outbound IPs on
+  Hobby), so database protection rests on credentials and least-privilege users.
+- **Response size:** Vercel caps responses at 4.5 MB. The API doesn't compress
+  responses; the largest benchmark response was 2.8 MB.
+- **Scoring cost:** priorities are recomputed per request in O(n log n), because they
+  depend on "today". This is fine at personal scale (about 0.3 s at 10,000 applications
+  locally).
+- **Fixed weights and thresholds:** they aren't configurable or learned per user.
+- **Accessibility:** one axe-core finding remains (`label-content-name-mismatch` on
+  calendar day buttons, kept on purpose). No full WCAG conformance is claimed, and there
+  was no screen-reader user testing.
+- **Browsers:** tested in Chrome and Edge (Chromium) only; Firefox and Safari were not
+  tested.
+- **Not implemented:** account deletion, notifications or email reminders, and external
+  calendar sync.
+
+## Future improvements
+
+- A shared rate-limit store, and HttpOnly-cookie sessions with CSRF protection and token
+  revocation.
+- Response compression and a compact calendar payload.
+- Account deletion and data export.
+- Email or push reminders for follow-ups and deadlines, and iCal / Google Calendar
+  export.
+- Search, sorting and status filters on the Applications list.
+- User-adjustable weights, and evaluating the scoring with real users.
+- Cross-browser (Firefox, Safari) and screen-reader testing.
+- A separate Atlas project for production, and paid-tier backups.
+
+## Documentation map
+
+| Document | Contents |
+| --- | --- |
+| [docs/evaluation-summary.md](docs/evaluation-summary.md) | Consolidated, verified evidence for the poster and presentation |
+| [docs/architecture.md](docs/architecture.md) | Data flow, indexes, security controls, serverless design, measurements |
+| [docs/deployment.md](docs/deployment.md) | The production configuration (two Vercel projects + Atlas), smoke test, troubleshooting, rollback; Render as an alternative backend host |
+| [docs/performance/](docs/performance/README.md) | Benchmark methodology, raw results and scripts |
+| `docs/screenshots/` | UI screenshots by milestone |
+
+**Quick start:** see [Running the app locally](#running-the-app-locally).
 
 ## Project structure
 
@@ -53,7 +263,10 @@ job-application-platform/
 │   │   ├── app.js              # Express app configuration (no network I/O)
 │   │   ├── serverless.js       # Vercel adapter: one-time DB/index initialization per instance
 │   │   └── server.js           # Startup (local dev, Render): load config, connect DB, start HTTP server
-│   ├── scripts/demoData.js     # Development demo data: inspect / seed / verify / remove
+│   ├── scripts/
+│   │   ├── demoData.js             # Development demo data (direct DB): inspect / seed / verify / remove
+│   │   ├── seedPresentationDemo.js # Presentation dataset via the HTTP API (local or production)
+│   │   └── presentation/dataset.js # The 30 synthetic presentation applications
 │   ├── test/                   # Node built-in tests (no database required)
 │   │   └── integration/        # Optional tests against a real test database
 │   ├── index.js                # Vercel entry point (exports the serverless handler)
@@ -1727,9 +1940,12 @@ Each factor is on a 0–100 scale, so P is too.
   whole number**, with .5 rounding up.
 - **Breakdown:** each factor's score, weight and contribution are returned alongside.
 
-**Days** are counted by **UTC calendar date**, not by elapsed 24-hour periods. A
-deadline stored as `2026-11-30` (midnight UTC) is "today" at any time on 30 November
-UTC, "in 1 day" at any time on the 29th, and "passed" from 1 December.
+**Days** are counted in **calendar dates**, not elapsed 24-hour periods. Deadlines and
+follow-ups are date-only values (stored as midnight UTC of that date). "Today" is the
+current date in the user's time zone (UTC until they choose one; see
+[Time zones and automatic refresh](#time-zones-and-automatic-refresh)). A deadline of
+`2026-11-30` is "today" all day on 30 November in that zone, "in 1 day" on the 29th,
+and "passed" from 1 December.
 
 ### D: deadline urgency (weight 0.40)
 
@@ -1824,6 +2040,8 @@ user, and passing a `user` query parameter returns 400.
 | `page` | `1` | Positive integer |
 | `limit` | `20` | Positive integer, at most `100` |
 | `includeRejected` | `false` | `true` or `false` |
+| `category` | *(all)* | `Critical`, `High`, `Medium`, `Low` or `No action` |
+| `status` | *(all)* | One status; `Rejected` requires `includeRejected=true` |
 
 Any other query parameter returns `400` with the usual field-level `errors`. Each
 application has the same fields as in `GET /api/applications`, plus `priority`:
@@ -1929,6 +2147,59 @@ node scripts/demoData.js remove --email you@example.com
   given user.
 - Every demo record's notes start with `[DEMO DATA demo-NN]`. Seeding skips any key that
   already exists, so **rerunning never creates duplicates**.
+
+### Presentation demo data (via the API, local or production)
+
+`backend/scripts/seedPresentationDemo.js` adds a 30-application synthetic dataset
+(`backend/scripts/presentation/dataset.js`) to an **existing** account through the
+public HTTP API. It never connects to a database. The companies are recognizable but the
+applications are fictional, not real job openings.
+
+- **Statuses:** 10 Saved, 8 Applied, 6 Interviewing, 2 Offer, 4 Rejected; interest 1–5.
+- **Categories:** Critical 2, High 7, Medium 12, Low 5, No action 4.
+- **Dates:** relative to today in the account's configured time zone. The dataset
+  includes overdue, due-today and upcoming follow-ups; upcoming, expired and missing
+  deadlines; several events on one day; and events in the current and following month.
+  `test/presentationDataset.test.js` checks that the categories and scenarios hold on
+  every day of a year.
+
+Set the account's time zone first (Settings), because dates are computed from it. Run
+from `backend/`.
+
+Offline preview (no network, no credentials):
+
+```bash
+node scripts/seedPresentationDemo.js --offline --timezone America/Chicago
+```
+
+Dry run (signs in, reads only, reports what would be created or skipped):
+
+```bash
+node scripts/seedPresentationDemo.js --email you@example.com --api-url http://localhost:5001 --dry-run
+```
+
+Create the missing applications, then verify their scores through the API:
+
+```bash
+node scripts/seedPresentationDemo.js --email you@example.com --api-url http://localhost:5001
+```
+
+For production, use `--api-url https://job-application-management-and-prio.vercel.app
+--allow-remote`, with or without `--dry-run`.
+
+**Safety:**
+- **Production guard.** Any host other than localhost needs https, `--allow-remote`, an
+  interactive terminal and the host name typed at a confirmation prompt.
+- **Credentials.** The password is read from a hidden prompt (or from piped stdin, for
+  local URLs only). It and the access token stay in memory and are never printed or
+  saved. `--password` and `--token` are refused.
+- **No duplicates.** Every existing application is read first, following all pages. A
+  row is skipped when the account already has the same company and position (case and
+  spacing ignored), so reruns and retries after a partial failure are safe.
+- **Create only.** The script only calls `POST /api/applications`. It never updates or
+  deletes anything.
+- **Report.** It prints created, skipped and failed rows, and exits with code 1 if any
+  row failed.
 
 ### Known limitations
 
@@ -2061,7 +2332,17 @@ The full write-up, with measurements, is in
   conformance; see the remaining finding in [docs/deployment.md](docs/deployment.md).
 - **Performance methodology and raw results:** [docs/performance/](docs/performance/README.md).
 
-## Vercel hosting (Milestone 7B.1)
+## Production deployment (Vercel, Milestones 7B.1–7B.5)
+
+**This is the actual production configuration.** Render is documented only as an
+alternative backend host ([docs/deployment.md, appendix A](docs/deployment.md#appendix-a-render-fallback-for-the-backend)).
+It is not used in production.
+
+| | URL |
+| --- | --- |
+| Frontend | https://job-track-platform.vercel.app |
+| API | https://job-application-management-and-prio.vercel.app (`/api/*` only) |
+| Database | MongoDB Atlas M0 (AWS us-east-1), database `job_application_platform_prod` |
 
 Production hosts both the frontend and the API on Vercel (Hobby), as **two projects
 connected to this repository**:
@@ -2180,6 +2461,10 @@ only the Express app, without loading `.env` or connecting to MongoDB Atlas.
   - `HTTP_LOGGING` on/off and the defaults;
   - identical responses with logging on and off;
   - single, redacted 500 logs, and no logs for expected 4xx errors.
+- `test/presentationDataset.test.js` (5 tests, Milestone 7C) checks the presentation
+  dataset and its seeding script: the status mix, interest levels 1–5, valid API bodies,
+  the same category distribution and all date scenarios on every day of a year, and the
+  script's refusal of command-line credentials and non-https remote URLs.
 
 ### Frontend tests
 
@@ -2408,6 +2693,11 @@ These run against a real MongoDB server:
     - `null` removes the field from the document, leaving other fields untouched;
     - the priority factors report no follow-up;
     - another user gets 404.
+
+- `test/integration/serverless.integration.test.js` runs the Vercel serverless handler
+  against the real database. It checks that concurrent first requests share one
+  connection with a pool of 10, that the indexes exist, and register, login, `/me`
+  and cross-user 404s through the handler.
 
 Safeguards:
 - **They're skipped unless `TEST_MONGODB_URI` is set.** They never read `MONGODB_URI`
