@@ -1,4 +1,4 @@
-# Job Application Management and Prioritization Platform
+# JobTrack: Job Application Management and Prioritization Platform
 
 A full-stack web application that helps job seekers track their applications, move them
 through hiring stages, and decide **what to work on next**. A transparent, weighted
@@ -73,7 +73,7 @@ things due today and upcoming deadlines are surfaced in an Action Center and a c
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 19, Vite 8, React Router 8, Tailwind CSS v4, shadcn/ui-style components, Lucide icons, Inter |
+| Frontend | React 19, Vite 8, React Router 8, Tailwind CSS v4, shadcn/ui-style components, Lucide icons, Helvetica Neue system font stack |
 | Backend | Node.js 22, Express 5, Helmet, express-rate-limit, jsonwebtoken, bcryptjs, Morgan |
 | Database | MongoDB Atlas (M0, AWS us-east-1) via Mongoose 9 |
 | Testing | Node's built-in test runner (backend), Vitest + React Testing Library (frontend), ESLint |
@@ -239,7 +239,6 @@ not shown to be a cold start, and cold-start latency was not measured.
 | [docs/architecture.md](docs/architecture.md) | Data flow, indexes, security controls, serverless design, measurements |
 | [docs/deployment.md](docs/deployment.md) | The production configuration (two Vercel projects + Atlas), smoke test, troubleshooting, rollback; Render as an alternative backend host |
 | [docs/performance/](docs/performance/README.md) | Benchmark methodology, raw results and scripts |
-| `docs/screenshots/` | UI screenshots by milestone |
 
 **Quick start:** see [Running the app locally](#running-the-app-locally).
 
@@ -252,12 +251,13 @@ job-application-platform/
 │   │   ├── config/
 │   │   │   ├── auth.js         # JWT secret validation, token lifetime, bcrypt work factor
 │   │   │   ├── database.js     # MongoDB connection (Mongoose)
-│   │   │   └── env.js          # Loads and validates environment variables
+│   │   │   ├── env.js          # Loads and validates environment variables
+│   │   │   └── security.js     # CORS origins, trust proxy, rate limits, body limit
 │   │   ├── controllers/        # HTTP request/response handling (health, auth, applications)
-│   │   ├── middleware/         # authenticate (JWT), requestLogger (Morgan), 404 and error handling
+│   │   ├── middleware/         # authenticate (JWT), rateLimiters, requestLogger (Morgan), 404 and error handling
 │   │   ├── models/             # Mongoose models (User, JobApplication)
 │   │   ├── routes/             # Express routers (/api/health, /api/auth, /api/applications)
-│   │   ├── services/           # Business logic and database access (auth, token, application, priorityScoring)
+│   │   ├── services/           # Business logic and database access (auth, token, application, priorityScoring, actionRules)
 │   │   ├── utils/              # createHttpError helper, log redaction helpers, timezone.js (IANA validation, local calendar date)
 │   │   ├── validators/         # Request validation (auth, applications)
 │   │   ├── app.js              # Express app configuration (no network I/O)
@@ -276,13 +276,16 @@ job-application-platform/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── illustrations/  # Original SVG illustrations (tracking board, empty-state scenes)
 │   │   │   ├── applications/   # StatusBadge, InterestLevel, ApplicationList, Pagination, ApplicationFormDialog (add/edit), ApplicationDetailsSheet, DeleteApplicationDialog, BulkApplicationRow
-│   │   │   ├── dashboard/      # StatsOverview, RecentApplications
+│   │   │   ├── actions/        # Action Center: ActionSummary, ActionSection, ActionCard, ActionIndicators, Reschedule/ClearFollowUpDialog
+│   │   │   ├── calendar/       # MonthGrid, DayAgenda, eventStyles.js
+│   │   │   ├── priorities/     # PriorityList, PrioritySummary, PriorityFilters, PriorityIndicators, PriorityBreakdownSheet
+│   │   │   ├── settings/       # TimezoneSettings, TimezoneSuggestion
+│   │   │   ├── dashboard/      # StatsOverview, TopPriorities, UpcomingActions, RecentApplications
 │   │   │   ├── ui/             # shadcn/ui-style primitives: button, input, textarea, native-select, label, badge, alert, dialog, sheet
-│   │   │   ├── common/         # App components built on ui/: Button (loading), FormField, TextField, PasswordField, Alert, EmptyState, IconTile, Spinner, Logo
+│   │   │   ├── common/         # App components built on ui/: Button (loading), FormField, TextField, PasswordField, Alert, EmptyState, PageHeader, SectionHeader, StatBand, CompanyMonogram, Spinner, FullPageLoader, Logo (with BrandMark)
 │   │   │   ├── layout/         # AuthLayout, AppLayout (sidebar + header), SidebarNav, navigation.js
-│   │   │   └── routing/        # ProtectedRoute, GuestRoute
+│   │   │   └── routing/        # ProtectedRoute, GuestRoute, RouteFallback, SessionUnavailable
 │   │   ├── constants/applications.js # Statuses, field limits, page size, status badge colours (mirror the backend)
 │   │   ├── context/
 │   │   │   ├── AuthContext.jsx # Current user, session status, login/logout, expiry timer
@@ -292,21 +295,26 @@ job-application-platform/
 │   │   ├── services/
 │   │   │   ├── api.js          # Central fetch client (base URL, JSON, Bearer token, errors)
 │   │   │   ├── authService.js  # register / login / me API calls
-│   │   │   ├── applicationService.js # list / get / create / update / delete, and bounded fetch-all for statistics
+│   │   │   ├── applicationService.js # list / get / create / update / delete, statistics, priorities, actions, calendar events
+│   │   │   ├── applicationEvents.js # "applications changed" signal so derived views refresh
 │   │   │   └── tokenStorage.js # sessionStorage for the JWT and its expiry
-│   │   ├── lib/                # utils.js (cn helper), tones.js (accent colours), useReturnFocus.js (dialog focus return)
+│   │   ├── lib/                # utils.js (cn helper), useReturnFocus.js (dialog focus return)
+│   │   ├── assets/             # jobtrack-dashboard-preview.webp (login/register product preview)
 │   │   ├── styles/global.css   # Tailwind import, design tokens, base styles
 │   │   ├── utils/              # validation.js (auth forms), applicationForm.js (add/edit form), bulkApplications.js, applicationStats.js, priorityInsights.js, actions.js, calendar.js, timezone.js, formatters.js
 │   │   ├── test/               # Vitest + React Testing Library tests
-│   │   ├── config.js           # App name, VITE_API_BASE_URL lookup
+│   │   ├── brand.js            # App names (JobTrack, full title) and tagline
+│   │   ├── config.js           # Re-exports the names; VITE_API_BASE_URL lookup
 │   │   ├── App.jsx             # Routes
 │   │   └── main.jsx            # Entry point (router + auth provider)
 │   ├── .env.example
 │   ├── components.json         # shadcn/ui configuration (JavaScript, zinc, Lucide)
 │   ├── jsconfig.json           # "@/..." import alias for editors
-│   ├── index.html
+│   ├── index.html              # Page shell; title and metadata filled from src/brand.js
+│   ├── public/favicon.svg      # The JobTrack logo mark
+│   ├── vercel.json             # Vercel frontend project: build, SPA rewrites, security headers
 │   ├── package.json
-│   └── vite.config.js          # Dev server on port 5173, test configuration
+│   └── vite.config.js          # Dev server on port 5173, page title from brand.js, test configuration
 ├── .gitignore                  # Repository-wide credential and generated-file exclusions
 └── README.md
 ```
@@ -365,90 +373,79 @@ port the backend would reject.
 
 ### UI and design system
 
-**Visual direction (Milestones 4A.2 and 4B.1):** a colourful but restrained SaaS look on
-a predominantly white and light-gray interface. Colour is kept for components that
-matter: buttons, icons, badges, banners and illustrations.
+This section describes the current interface. Earlier milestones (4A.2–5A.1) used a
+purple-to-blue gradient design with illustrations. Milestone 7A.1 replaced it with the
+design below, and the final release added the JobTrack name, logo favicon and typography.
+
+**Branding:**
+- **Names:** the short name **JobTrack** appears in compact spaces: the logo in the sidebar,
+  the mobile menu and the login/registration header. The full title, **JobTrack: Job
+  Application Management and Prioritization Platform**, is the browser page title and
+  introduces the login and registration screens.
+- **One source:** both names and the tagline are defined once in `src/brand.js`.
+  `src/config.js` re-exports them for components, and `vite.config.js` fills them into
+  `index.html` (title and `application-name` metadata) at build time.
+- **Logo:** a jade tile with three rising "priority" bars and a check
+  (`BrandMark` in `src/components/common/Logo.jsx`). The same mark is the favicon,
+  `public/favicon.svg`.
+
+**Visual direction:** a white editorial canvas with ink-coloured text, thin hairline
+rules, and jade `#0e7c66` as the only brand accent. Other colours appear only where they
+carry meaning: red, amber, orange, blue, teal and green mark urgency, priority category, event
+type and application status.
 
 | Role | Colour |
 | ---- | ------ |
-| Brand | Electric purple `#7c3aed` → royal blue `#2563eb`, used as a gradient on primary buttons, the brand mark, the login/register showcase and the dashboard welcome banner |
-| Accents | Teal `#14b8a6`, coral `#ff7a59`, amber `#f59e0b` |
-| Canvas (4B.1) | App background `#FAFBFC`, sidebar `#F8FAFC`, cards `#FFFFFF`, borders `#E5E7EB`, text gray-900/600/500 |
+| Brand | Jade `#0e7c66` (hover `#0b6754`); soft tint `#e2f3ee` |
+| Text | Ink `#15181e`, muted `#4a515e`, faint `#697080` |
+| Surfaces | Canvas `#ffffff`, sidebar rail `#f7f7f8`, inset areas `#f8f8f9` |
+| Lines | Hairlines `#e9ebee` / `#d9dce2`; form-field borders `#8c929c` |
 
-**Accent colours by feature:** every feature keeps the same colour everywhere,
-defined once in `src/lib/tones.js`:
-- applications: blue
-- priorities and deadlines: coral
-- follow-ups: amber
-- interviews: teal
-
-"Coming soon" markers are always amber.
+**Typography:** `"Helvetica Neue", Helvetica, Arial, sans-serif` for all text, with no web
+font download. Dates and figures use the system monospace, with tabular numbers.
 
 **Styling:**
 - Tailwind CSS v4 through `@tailwindcss/vite`, with no `tailwind.config.js`.
 - Tokens are CSS variables in `src/styles/global.css`, mapped with `@theme inline`.
-- Brand gradients are custom utilities (`bg-brand-gradient`, `bg-brand-soft`,
-  `text-brand-gradient`) defined with `@utility`.
-- Shadows are soft and neutral.
+- Custom utilities are defined with `@utility`: `bg-jade-gradient` (the logo mark only),
+  `eyebrow` (small uppercase labels) and `figure` (tabular figures).
 
 **Components** follow the [shadcn/ui](https://ui.shadcn.com) pattern:
 - Their source lives in `src/components/ui/`, using `cva` variants and `cn()`.
 - `components.json` is set up for JavaScript.
-- Radix Dialog powers the mobile navigation drawer and the "Add application" modal.
-- Icons are `lucide-react`.
-- The font is self-hosted Inter Variable.
-
-**Illustrations** are original inline SVG and HTML in
-`src/components/illustrations/`. There are no stock images or image files.
-- `TrackingBoardIllustration`: an application board with four stage columns, a card
-  moving between stages, and a rising priority chart. It's used in the auth
-  showcase and the dashboard banner.
-- `EmptyStateIllustration`: small folder, calendar and bell scenes in each accent
-  colour, used by the reusable `EmptyState` component.
-- `AuthShowcase` (in `components/layout/`): the login/register right column. It
-  shows product messaging plus floating *example* cards (priority ranking, stage
-  progress, a follow-up chip). Those are illustrative sample content, hidden from
-  screen readers and described by a caption; they're never user data. The cards
-  float gently only when the user hasn't asked for reduced motion.
+- Radix Dialog powers the dialogs, the detail and breakdown sheets, and the mobile
+  navigation drawer.
+- Icons are `lucide-react`. Companies are shown as initials (`CompanyMonogram`). Apart from
+  the favicon, the only image is the dashboard screenshot on the login and registration pages.
 
 **Layout:**
-- **Login and register** both render through `AuthLayout`, so they're identical apart
-  from title, subtitle, fields and actions.
-  - Desktop: a form card on the left and the gradient showcase on the right.
-  - Below 1024px: a compact gradient header with the form card overlapping it.
-- **Dashboard:**
-  - **Sidebar:** light gray, with colour-coded icon tiles and a short "Tip"
-    note. The sidebar becomes a slide-over drawer below 1024px.
-  - **Main area:**
-    - a gradient welcome banner (about 235px tall on desktop) with **Add application**
-      and **View applications** actions;
-    - four colour-coded statistic cards with real values;
-    - "Recent applications" (or an empty state);
-    - the **Top priorities** card (see [Dashboard: Top priorities](#dashboard-top-priorities));
-    - the **Upcoming actions** card (see [Dashboard: Upcoming actions](#dashboard-upcoming-actions));
-    - the account card.
-- **Sidebar links:** **Dashboard**, **Applications**, **Priorities** (a sorted-list
-  icon), **Action Center** (a to-do list icon), **Calendar** (a calendar icon) and
-  **Settings** are links. There are no disabled "Soon" items left.
+- **Login and register** both render through `AuthLayout`.
+  - Desktop: the form on the left; on the right, the full project title, a short
+    description and a screenshot of the dashboard (`src/assets/jobtrack-dashboard-preview.webp`).
+    The screenshot was captured from the real app in an isolated test database, using
+    the synthetic presentation dataset; its alternative text says it shows sample data.
+  - Below 1024px: the logo and the full project title above the form. The screenshot is
+    not shown and not downloaded.
+- **Signed-in pages** share `AppLayout`:
+  - a light-gray sidebar with **Workspace** (Dashboard, Applications), **Plan**
+    (Priorities, Action Center, Calendar) and **Account** (Settings) groups. Below
+    1024px it becomes a slide-over drawer.
+  - a top bar with the page title, the user's initials and name, and **Log out**.
+- **Dashboard**, top to bottom: the time-zone suggestion (when it applies), the date
+  and a welcome line summarising overdue, due-today and this-week actions, **Add
+  application** and **View applications**, four figures (total, in progress, interviews,
+  offers), **Top priorities**, **Upcoming actions**, **Recent applications**, and the
+  account details.
 
 **Accessibility:**
-- **Focus:** every control has a visible 3px focus ring, and there's a "Skip to
+- **Focus:** every control has a visible 3px jade focus ring, and there's a "Skip to
   content" link.
 - **Fields:** each has a `<label>`, and errors are linked with `aria-describedby` and
   `aria-invalid`.
 - **Announcements:** alerts use `role="alert"` or `role="status"`.
-- **Contrast:**
-  - all text meets WCAG AA (4.5:1 or better); on the neutral palette, body text is
-    17:1, secondary text #4b5563 is 7.2:1 or better, and the lightest gray #6b7280
-    is 4.6:1 or better (it isn't used on #f3f4f6);
-  - status badges are 5.9–9.4:1;
-  - white text on the brand gradient is 5.2–5.8:1;
-  - chips on gradients use a dark violet tint (6.5:1 or better) rather than a white
-    tint, which fell below 4.5:1;
-  - coral and amber are used as fills, with darker shades for text;
-  - form-field borders are 3.1:1;
-  - the focus ring is violet.
-- **Touch targets:** at least 40px on small screens.
+- **Contrast (WCAG AA, on white):** ink 17:1, muted 7.4:1, faint 5.0:1 (4.6:1 on the
+  sidebar), jade text 5.3:1, white on jade 5.3:1, form-field borders 3.1:1.
+- **Touch targets:** buttons and fields are at least 40px tall.
 - **Reduced motion:** `prefers-reduced-motion` turns animations and transitions off.
 
 ### Environment variables
@@ -538,7 +535,7 @@ While a stored session is being checked, protected and guest routes show
 
 **States:**
 - **Loading:** skeleton rows announced as "Loading applications…".
-- **Empty:** an illustration with an **Add application** button.
+- **Empty:** a short empty-state message with an **Add application** button.
 - **Error:** a readable message with **Try again**. It distinguishes network
   failures, server errors, unexpected response shapes and backend validation
   messages.
@@ -606,7 +603,7 @@ entries better on phones, has its own URL, and returning to the list refreshes i
   - Application date, Deadline and Follow-up date, as date pickers.
 - **Layout:** one column on phones, two on tablets, four on desktop. The Create/Cancel
   bar stays pinned to the bottom. White cards on the neutral background, with the
-  brand gradient on the primary button.
+  jade primary button.
 
 **Validation:**
 - Every unsent card is checked with **the same rules as the single form**

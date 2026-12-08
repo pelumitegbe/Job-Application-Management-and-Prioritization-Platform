@@ -55,7 +55,7 @@ export default function AppLayout({ title, children, hideTimezoneSuggestion = fa
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-r lg:border-hairline lg:bg-rail">
         <div className="flex h-16 items-center px-5">
           <Link to="/dashboard" className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/80">
-            <Logo ink />
+            <Logo />
           </Link>
         </div>
         <SidebarContents />
@@ -78,7 +78,7 @@ export default function AppLayout({ title, children, hideTimezoneSuggestion = fa
             <SheetContent aria-describedby={undefined} className="bg-rail">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <div className="flex h-16 items-center border-b border-hairline pl-5 pr-14">
-                <Logo ink />
+                <Logo />
               </div>
               <SidebarContents onNavigate={() => setMenuOpen(false)} />
             </SheetContent>

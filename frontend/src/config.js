@@ -1,5 +1,4 @@
-export const APP_NAME = 'Job Application Platform';
-export const APP_TAGLINE = 'Track every job application and focus on the ones that matter most.';
+export { APP_NAME, APP_FULL_NAME, APP_TAGLINE } from './brand';
 
 /**
  * Backend base URL from VITE_API_BASE_URL (see .env.example).

@@ -19,25 +19,14 @@ export function BrandMark({ className }) {
 }
 
 /**
- * Product lockup: the jade mark beside "Job Application" over a spaced jade
- * "PLATFORM". `showName={false}` keeps the name for screen readers only.
- * (`ink` is accepted for existing call sites; there is one lockup.)
+ * Product lockup: the jade mark beside the short name (APP_NAME).
+ * `showName={false}` keeps the name for screen readers only.
  */
-// eslint-disable-next-line no-unused-vars
-export default function Logo({ showName = true, ink, className }) {
-  const words = APP_NAME.split(' ');
-  const lead = words.slice(0, -1).join(' ');
-  const last = words.at(-1);
+export default function Logo({ showName = true, className }) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <BrandMark />
-      <span className={cn('flex flex-col leading-none', !showName && 'sr-only')}>
-        <span className="whitespace-nowrap text-[14px] font-semibold tracking-[-0.015em] text-ink">{lead}</span>
-        <span className="mt-[3px] text-[9.5px] font-bold uppercase tracking-[0.24em] text-primary">
-          <span className="sr-only"> </span>
-          {last}
-        </span>
-      </span>
+      <span className={cn('whitespace-nowrap text-[16px] font-bold leading-none tracking-[-0.02em] text-ink', !showName && 'sr-only')}>{APP_NAME}</span>
     </span>
   );
 }

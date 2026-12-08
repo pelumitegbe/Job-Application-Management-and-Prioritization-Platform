@@ -73,7 +73,9 @@ Database query plans were captured separately with `scripts/explain.cjs`
 (`explain("executionStats")`). Results are in `results/7a2-explain-*.txt`.
 
 Bundle sizes (`results/7a2-build-*.txt`) come from `vite build`. Gzip and Brotli sizes
-were computed with Node's `zlib` at default levels.
+were computed with Node's `zlib` at default levels. They are Milestone 7A.2 records:
+the `inter-*.woff2` files they list were the app's web font at the time, which the final
+release no longer ships. The logs are kept as recorded.
 
 ## Results (median wall time)
 

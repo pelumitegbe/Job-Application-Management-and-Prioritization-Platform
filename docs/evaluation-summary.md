@@ -1,6 +1,7 @@
 # Evaluation summary
 
-A consolidated record of the verified technical evidence for this project, for the
+A consolidated record of the verified technical evidence for JobTrack (Job Application
+Management and Prioritization Platform), for the
 academic poster and presentation. Every figure here comes from a recorded test run,
 benchmark file or the source code. Sources are listed in
 [Appendix: evidence sources](#appendix-evidence-sources). Where something was not
@@ -225,9 +226,11 @@ Median wall time for everything the page loads.
     at 1,000 records (see the caveat in section 5).
   - The only like-for-like comparison is at 150 applications: 1.8–2.5× faster.
 
-**Frontend bundle** (production build): initial JavaScript fell from 504,261 B to
+**Frontend bundle** (production build, recorded in Milestone 7A.2): initial JavaScript fell from 504,261 B to
 432,712 B raw (147,948 → 135,130 B gzip) after route-level code splitting, and Vite's
-"chunk larger than 500 kB" warning disappeared.
+"chunk larger than 500 kB" warning disappeared. These sizes were not remeasured after
+later changes, such as the final release's switch from the Inter web font to the system
+font stack.
 
 ---
 
@@ -485,5 +488,4 @@ The trade-offs accepted were per-instance rate limiting, a 4.5 MB response cap, 
 | Scoring implementation and tests | `backend/src/services/priorityScoring.js`, `backend/test/priorityScoring.test.js` |
 | Presentation dataset and seeding script | `backend/scripts/presentation/dataset.js`, `backend/scripts/seedPresentationDemo.js`, `backend/test/presentationDataset.test.js` |
 | Serverless adapter and tests | `backend/index.js`, `backend/src/serverless.js`, `backend/test/serverless.test.js`, `backend/test/integration/serverless.integration.test.js` |
-| Screenshots | `docs/screenshots/` (Milestone 7A.3: responsive layouts, dialogs, focus indicators) |
 | Test counts, smoke-test results, accessibility results | Recorded in the milestone reports for 7A.3, 7B.1, 7B.5 and 7C.3 and summarised here |

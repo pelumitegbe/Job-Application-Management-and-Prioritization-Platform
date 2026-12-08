@@ -148,6 +148,11 @@ Route chunks (gzip): Action Center 2.8 KB, Applications 3.6 KB, Bulk add 4.3 KB,
 Calendar 5.1 KB, Priorities 5.2 KB, Settings 2.4 KB, shared dialogs 3.4 KB. React DOM
 makes up about 73% of the entry chunk, so further gains would need a smaller runtime.
 
+These sizes were recorded in Milestone 7A.2 (`docs/performance/results/7a2-build-*.txt`)
+and were not remeasured for later releases. Those logs also list the self-hosted Inter
+font files of that time; the final release uses the system font stack and ships no font
+files.
+
 ## 6. Security
 
 | Control | Where | Detail |

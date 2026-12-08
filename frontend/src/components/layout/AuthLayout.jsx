@@ -1,26 +1,33 @@
-import { APP_TAGLINE } from '@/config';
+import { APP_FULL_NAME, APP_NAME, APP_TAGLINE } from '@/config';
+import dashboardPreview from '@/assets/jobtrack-dashboard-preview.webp';
 import Logo from '../common/Logo';
 
-const PRINCIPLES = [
-  { title: 'Track every stage', text: 'From saved to offer, with dates, notes and links in one place.' },
-  { title: 'Rank by priority', text: 'Deadlines, follow-ups, stage and interest combine into one explainable score.' },
-  { title: 'Never miss a follow-up', text: 'Overdue and upcoming actions are gathered by day, in your own time zone.' },
-];
+// A real screenshot of the JobTrack dashboard (1120 × 760 CSS px at 2×), captured
+// in an isolated test environment with the synthetic presentation dataset.
+const PREVIEW_ALT =
+  'The JobTrack dashboard with sample data: a summary of 4 overdue follow-ups, 4 due today and 10 more this week; ' +
+  'totals of 30 applications, 14 in progress, 6 interviews and 2 offers; top priorities led by Stripe (88, Critical) ' +
+  'and Google (84, Critical); and a list of upcoming follow-up actions.';
+
+// The panel is hidden below lg, where Chrome would still fetch a lazy <img>. The
+// <source> only matches from 1024px, so phones get a 1-pixel placeholder instead.
+const LG_MEDIA = '(min-width: 1024px)';
+const PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /**
  * Shared layout for login and registration, in the same language as the
  * workspace: white canvas, ink type, jade accents, thin rules.
- * - lg and up: the form on the left; an editorial panel on the right with the
- *   product's promise, its three principles and the scoring formula.
- * - below lg: logo and a one-line promise above the form.
+ * - lg and up: the form on the left; on the right, the full project name, a
+ *   short description and a screenshot of the dashboard.
+ * - below lg: the logo and full project name above the form; no preview.
  */
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
-    <div className="min-h-full bg-canvas lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="flex min-h-full flex-col px-5 pb-10 pt-6 sm:px-10 lg:min-h-screen">
+    <div className="min-h-full bg-canvas lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="flex min-h-full flex-col px-5 pb-10 pt-6 sm:px-10 lg:min-h-screen lg:px-8 xl:px-10">
         <header>
-          <Logo ink />
-          <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-ink-muted lg:hidden">Know which application deserves your attention next.</p>
+          <Logo />
+          <p className="mt-5 max-w-sm text-[13px] font-semibold leading-snug text-primary lg:hidden">{APP_FULL_NAME}</p>
         </header>
 
         <main className="flex flex-1 items-start justify-center pt-8 lg:items-center lg:pt-0">
@@ -35,34 +42,31 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         </main>
       </div>
 
-      <aside className="hidden border-l border-hairline bg-rail lg:block" aria-label="About the platform">
-        <div className="sticky top-0 flex h-screen min-h-[640px] flex-col justify-between px-14 py-12 xl:px-20">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">Job application management &amp; prioritization</p>
+      <aside
+        className="hidden border-l border-hairline bg-rail lg:flex lg:min-h-screen lg:flex-col lg:justify-center lg:px-10 lg:py-12 xl:px-14"
+        aria-label={`About ${APP_NAME}`}
+      >
+        <div className="mx-auto w-full max-w-[760px]">
+          <p className="text-[13px] font-semibold leading-snug text-primary">{APP_FULL_NAME}</p>
+          <h2 className="mt-4 text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-ink xl:text-[38px]">
+            Keep your job search organized.
+          </h2>
+          <p className="mt-3 max-w-xl text-[15.5px] leading-relaxed text-ink-muted">{APP_TAGLINE}</p>
 
-          <div>
-            <h2 className="max-w-md text-[40px] font-semibold leading-[1.08] tracking-[-0.035em] text-ink xl:text-[46px]">
-              Know which application deserves your attention next.
-            </h2>
-            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-ink-muted">{APP_TAGLINE}</p>
-
-            <ol className="mt-10 max-w-md border-t border-ink">
-              {PRINCIPLES.map(({ title: principle, text }, index) => (
-                <li key={principle} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 border-b border-hairline py-4">
-                  <span className="pt-0.5 font-mono text-[12px] font-medium text-ink-faint" aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <div>
-                    <p className="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">{principle}</p>
-                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-muted">{text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <p className="font-mono text-[12px] text-ink-muted">
-            Priority <span className="text-primary">=</span> 0.40 deadline + 0.25 follow-up + 0.20 stage + 0.15 interest
-          </p>
+          <figure className="mt-8">
+            <picture>
+              <source media={LG_MEDIA} srcSet={dashboardPreview} />
+              <img
+                src={PLACEHOLDER}
+                width={2240}
+                height={1520}
+                alt={PREVIEW_ALT}
+                loading="lazy"
+                decoding="async"
+                className="block h-auto w-full rounded-xl border border-hairline-strong bg-card shadow-[0_1px_2px_rgb(21_24_30/0.06),0_8px_24px_-12px_rgb(21_24_30/0.18)]"
+              />
+            </picture>
+          </figure>
         </div>
       </aside>
     </div>
